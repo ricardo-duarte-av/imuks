@@ -4,15 +4,16 @@ A native iOS client for [gomuks](https://github.com/gomuks/gomuks), the always-o
 sibling of [xmuks](https://github.com/ricardo-duarte-av/xmuks). gomuks does the Matrix work on a server you run;
 imuks is a fast front end for it, built for iOS 26 and Liquid Glass.
 
-**Early days:** it can't log in yet. The plan is in [ios-instructions.md](ios-instructions.md).
+**Early days:** you can read rooms and write in them, but it hasn't been tried on a real iPhone. What's missing is in
+[NEXT-STEPS.md](NEXT-STEPS.md), and the plan in [ios-instructions.md](ios-instructions.md).
 
 ## Installing a build
 
 There's no App Store or TestFlight version. Every CI run on `main` builds an unsigned `.ipa` that you sign with
 your own Apple ID:
 
-1. Sign in to GitHub (artifacts can't be downloaded without an account), open the latest successful
-   [CI run](https://github.com/ricardo-duarte-av/imuks/actions), and download `imuks-<number>-ipa`. Unzip it.
+1. Download the `.ipa` from the latest [release](https://github.com/ricardo-duarte-av/imuks/releases). Its notes say what
+   works and what to try.
 2. Install the `.ipa` with [SideStore](https://sidestore.io) or a similar tool.
 3. Refresh it within 7 days: with a free Apple ID, apps stop opening after that.
 
