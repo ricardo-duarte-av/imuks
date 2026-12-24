@@ -19,7 +19,7 @@ targets:
     platform: iOS
     sources: [App]
     dependencies:
-      - { package: ImuksCore, product: GomuksProtocol }
+      - { package: ImuksCore, product: ImuksCore }
       - { package: ImuksUI }
     settings:
       base:

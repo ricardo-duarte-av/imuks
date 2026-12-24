@@ -6,7 +6,8 @@ cd "$(dirname "$0")/.."
 if [ -n "${IMUKS_STREAM_FILE:-}" ]; then
     capture=$(realpath "$IMUKS_STREAM_FILE")
 fi
+docker build -q -t imuks-core - < scripts/core.Dockerfile > /dev/null
 exec docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
     ${capture:+-v "$capture:/capture.jsonl:ro" -e IMUKS_STREAM_FILE=/capture.jsonl} \
     -v "$PWD:/src" -w /src/Packages/ImuksCore \
-    swift:6.3.3-noble swift test --scratch-path .build-linux "$@"
+    imuks-core swift test --scratch-path .build-linux "$@"
