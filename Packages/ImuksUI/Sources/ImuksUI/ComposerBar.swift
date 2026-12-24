@@ -7,6 +7,10 @@ import SwiftUI
 struct ComposerBar: View {
     private static let height: CGFloat = 44
 
+    /// The round buttons grow with the text, as far as there's room beside it.
+    @ScaledMetric(relativeTo: .body) private var scale = 1.0
+    private var button: CGFloat { Self.height * min(max(scale, 1), 1.4) }
+
     let room: RoomModel
     @State private var picked: [PhotosPickerItem] = []
     @FocusState private var isFocused: Bool
@@ -20,8 +24,8 @@ struct ComposerBar: View {
                 if !composer.isEditing {
                     PhotosPicker(selection: $picked, maxSelectionCount: 10, matching: .images) {
                         Image(systemName: "plus")
-                            .font(.title3.weight(.medium))
-                            .frame(width: Self.height, height: Self.height)
+                            .font(.system(size: button * 0.45, weight: .medium))
+                            .frame(width: button, height: button)
                             .contentShape(.circle)
                     }
                     .buttonStyle(.plain)
@@ -64,9 +68,9 @@ struct ComposerBar: View {
     private var send: some View {
         Button { room.send() } label: {
             Image(systemName: composer.isEditing ? "checkmark" : "arrow.up")
-                .font(.body.weight(.bold))
+                .font(.system(size: button * 0.38, weight: .bold))
                 .foregroundStyle(.white)
-                .frame(width: 32, height: 32)
+                .frame(width: button - 12, height: button - 12)
                 .background(Color.bubble, in: .circle)
                 .padding(6)
                 .contentShape(.circle)

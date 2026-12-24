@@ -142,9 +142,10 @@ final class ScreenshotTests: XCTestCase {
 
         field.typeText("Please refuse this")
         app.buttons["send"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["unsent"].firstMatch.waitForExistence(timeout: 5))
-        Thread.sleep(forTimeInterval: 0.5)
+        Thread.sleep(forTimeInterval: 1.5)
         screenshot("\(name)-sent")
+        let unsent = NSPredicate(format: "label CONTAINS 'Not sent'")
+        XCTAssertTrue(app.descendants(matching: .any).matching(unsent).firstMatch.waitForExistence(timeout: 5))
     }
 
     /// Text is there for a test even when something covers it: this looks at the picture. Dark letters on a light

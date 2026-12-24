@@ -164,7 +164,9 @@ private struct EdgeFade: View {
         let background = Color(.systemBackground)
         LinearGradient(
             stops: [
-                .init(color: background.opacity(0.95), location: 0), .init(color: background.opacity(0.8), location: 0.6),
+                // Nearly solid as far as the title goes.
+                .init(color: background.opacity(0.96), location: 0),
+                .init(color: background.opacity(edge == .top ? 0.92 : 0.8), location: edge == .top ? 0.75 : 0.6),
                 .init(color: background.opacity(0), location: 1),
             ],
             startPoint: edge == .top ? .top : .bottom, endPoint: edge == .top ? .bottom : .top

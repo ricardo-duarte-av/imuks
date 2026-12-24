@@ -45,6 +45,11 @@ jobs:
             -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.5' \
             -derivedDataPath build -resultBundlePath build/result.xcresult \
             CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
+      - name: Say what failed, and where
+        if: failure()
+        run: |
+          xcrun xcresulttool get test-results tests --path build/result.xcresult > build/tests.json
+          python3 scripts/list-failures.py build/tests.json
       - name: Extract screenshots
         if: always()
         run: |
