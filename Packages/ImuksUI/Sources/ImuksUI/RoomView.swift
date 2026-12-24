@@ -47,11 +47,10 @@ struct RoomView: View {
                 ),
                 isAtBottom: $isAtBottom
             )
+            // On the list itself, which reaches the edges of the screen: they'd be put inside the bars otherwise.
+            .overlay(alignment: .top) { EdgeFade(edge: .top, height: geometry.safeAreaInsets.top + 24) }
+            .overlay(alignment: .bottom) { EdgeFade(edge: .bottom, height: geometry.safeAreaInsets.bottom + 12) }
             .ignoresSafeArea()
-            .overlay(alignment: .top) { EdgeFade(edge: .top, height: geometry.safeAreaInsets.top + 24).ignoresSafeArea() }
-            .overlay(alignment: .bottom) {
-                EdgeFade(edge: .bottom, height: geometry.safeAreaInsets.bottom + 12).ignoresSafeArea()
-            }
         }
         .overlay { placeholder }
         .overlay(alignment: .top) { newMessages }

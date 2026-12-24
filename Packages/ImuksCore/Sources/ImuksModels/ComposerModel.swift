@@ -16,11 +16,12 @@ public final class ComposerModel {
         public let text: String?
         public let thread: String?
 
-        init(_ message: MessageItem) {
+        /// `text`: what it says as it's read, without its markdown.
+        init(_ message: MessageItem, text: String?) {
             eventID = message.eventID
             sender = message.sender.userID
             senderName = message.sender.shownName
-            text = message.content.text.map { String($0.body.prefix(200)) }
+            self.text = text.map { String($0.prefix(200)) }
             thread = message.thread?.eventID
         }
     }
@@ -87,9 +88,9 @@ public final class ComposerModel {
 
     // MARK: What to write
 
-    func reply(to message: MessageItem) {
+    func reply(to message: MessageItem, text: String?) {
         if isEditing { endEdit() }
-        mode = .reply(Quote(message))
+        mode = .reply(Quote(message, text: text))
         focusRequests += 1
         saveSoon()
     }

@@ -32,6 +32,8 @@ final class ScreenshotTests: XCTestCase {
         let next = message("Priya", in: app, after: spade).frame
         XCTAssertLessThan(next.minY - spade.maxY, spade.height * 4)
         screenshot("\(name)-room")
+        assertReadable(message("I'll bring the good spade", in: app), in: app)
+        assertReadable(message("Saturday at 10", in: app), in: app)
         app.swipeDown()
         screenshot("\(name)-room-scrolled")
         app.navigationBars.buttons.firstMatch.tap()
@@ -120,6 +122,7 @@ final class ScreenshotTests: XCTestCase {
         // The conversation goes up with the keyboard, down to its last message.
         XCTAssertLessThan(last.frame.maxY, field.frame.minY)
         screenshot("\(name)-keyboard")
+        assertReadable(last, in: app)
         field.typeText("I'll bring the cake")
         app.buttons["send"].tap()
         XCTAssertTrue(message("I'll bring the cake", in: app).waitForExistence(timeout: 5))
@@ -137,11 +140,26 @@ final class ScreenshotTests: XCTestCase {
         app.buttons["send"].tap()
         XCTAssertTrue(app.buttons["cancel-mode"].waitForNonExistence(timeout: 5))
 
-        field.typeText("This one won't go")
+        field.typeText("Please refuse this")
         app.buttons["send"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["unsent"].firstMatch.waitForExistence(timeout: 5))
         Thread.sleep(forTimeInterval: 0.5)
         screenshot("\(name)-sent")
+    }
+
+    /// Text is there for a test even when something covers it: this looks at the picture. Dark letters on a light
+    /// bubble, or the other way round, make for a large difference in brightness.
+    private func assertReadable(_ element: XCUIElement, in app: XCUIApplication, line: UInt = #line) {
+        guard let image = element.screenshot().image.cgImage else { return XCTFail("No picture", line: line) }
+        var pixels = [UInt8](repeating: 0, count: image.width * image.height)
+        let drawn = pixels.withUnsafeMutableBytes { buffer in
+            CGContext(
+                data: buffer.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8,
+                bytesPerRow: image.width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue
+            )?.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        }
+        XCTAssertNotNil(drawn, line: line)
+        XCTAssertGreaterThan(Int(pixels.max() ?? 0) - Int(pixels.min() ?? 0), 150, "Can't be read", line: line)
     }
 
     func testReactingEditingAndSwipingToReply() {
@@ -175,8 +193,10 @@ final class ScreenshotTests: XCTestCase {
         app.descendants(matching: .any)["add-photos"].firstMatch.tap()
         let photo = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo'")).firstMatch
         XCTAssertTrue(photo.waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 2)
+        // What's under a finger there belongs to the system: it doesn't call itself tappable.
+        photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         Thread.sleep(forTimeInterval: 1)
-        photo.tap()
         screenshot("photo-picker")
         app.buttons["Add"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Remove photo"].waitForExistence(timeout: 20))

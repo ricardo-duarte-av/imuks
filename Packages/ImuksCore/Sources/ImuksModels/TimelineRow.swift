@@ -13,6 +13,13 @@ public nonisolated struct TimelineRow: Sendable, Equatable, Identifiable {
     public var id: String { item.id }
     public var message: MessageItem? { if case .message(let message) = item { message } else { nil } }
 
+    /// On one line, with spoilers left covered.
+    var plainText: String {
+        blocks.snippet.runs.map { run in
+            run.attributes.spoiler == nil ? run.text : String(repeating: "▇", count: min(run.text.count, 12))
+        }.joined()
+    }
+
     init(_ item: TimelineItem, reusing old: TimelineRow?) {
         self.item = item
         guard case .message(let message) = item else {

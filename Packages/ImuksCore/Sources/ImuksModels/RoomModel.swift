@@ -190,7 +190,11 @@ public final class RoomModel {
         if composer.send(encrypted: summary?.isEncrypted ?? true) { showsWhatWasSent = true }
     }
 
-    public func reply(to message: MessageItem) { if canPost, message.isAtServer { composer.reply(to: message) } }
+    public func reply(to message: MessageItem) {
+        guard canPost, message.isAtServer else { return }
+        let row = rows.first { $0.item.eventID == message.eventID }
+        composer.reply(to: message, text: message.content.text == nil ? nil : row?.plainText)
+    }
 
     public func edit(_ message: MessageItem) {
         let event = snapshot?.events.last { $0.eventID == message.eventID }

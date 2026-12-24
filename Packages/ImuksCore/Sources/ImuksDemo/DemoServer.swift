@@ -90,7 +90,7 @@ public final class DemoServer: HTTPTransport {
     }
 
     /// The message this server won't take.
-    public static let refused = "This one won't go"
+    public static let refused = "Please refuse this"
 
     public func open(_ request: HTTPRequest) async throws -> LineResponse {
         if request.url.lastPathComponent == "upload" { return upload(request) }

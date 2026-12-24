@@ -82,6 +82,7 @@ struct ComposerModelTests {
             room.reply(to: try #require(newest(room)))
             guard case .reply(let quote) = room.composer.mode else { return #expect(Bool(false)) }
             #expect(quote.senderName == "Priya")
+            #expect(quote.text == "Saturday at 10, bring gloves")
             room.composer.text = "I'll be there"
             room.send()
             #expect(room.composer.mode == .new)
