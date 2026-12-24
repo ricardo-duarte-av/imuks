@@ -49,7 +49,7 @@ struct RoomView: View {
             )
             // On the list itself, which reaches the edges of the screen: they'd be put inside the bars otherwise.
             .overlay(alignment: .top) { EdgeFade(edge: .top, height: geometry.safeAreaInsets.top + 24) }
-            .overlay(alignment: .bottom) { EdgeFade(edge: .bottom, height: geometry.safeAreaInsets.bottom + 12) }
+            .overlay(alignment: .bottom) { EdgeFade(edge: .bottom, height: geometry.safeAreaInsets.bottom) }
             .ignoresSafeArea()
         }
         .overlay { placeholder }
@@ -153,23 +153,25 @@ struct RoomView: View {
     }
 }
 
-/// Keeps the title readable over what scrolls under it, as the system does elsewhere.
+/// Lets messages fade into the background behind the bars, as the system's own scroll edge effect does, which the
+/// flipped table can't use. Only a fade: glass is for the controls, and there's nothing frosted between them and
+/// the messages.
 private struct EdgeFade: View {
     let edge: VerticalEdge
     let height: CGFloat
 
     var body: some View {
-        Rectangle()
-            .fill(.regularMaterial)
-            .mask {
-                LinearGradient(
-                    stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.6), .init(color: .clear, location: 1)],
-                    startPoint: edge == .top ? .top : .bottom, endPoint: edge == .top ? .bottom : .top
-                )
-            }
-            .frame(height: height)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+        let background = Color(.systemBackground)
+        LinearGradient(
+            stops: [
+                .init(color: background.opacity(0.95), location: 0), .init(color: background.opacity(0.8), location: 0.6),
+                .init(color: background.opacity(0), location: 1),
+            ],
+            startPoint: edge == .top ? .top : .bottom, endPoint: edge == .top ? .bottom : .top
+        )
+        .frame(height: height)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
