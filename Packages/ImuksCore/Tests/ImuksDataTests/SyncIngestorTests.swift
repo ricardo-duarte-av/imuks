@@ -257,13 +257,6 @@ struct SyncIngestorTests {
         #expect(try await meta()?.avatar == nil)
     }
 
-    @Test func clearingAccountDataEmptiesTheCache() async throws {
-        try await initialSync(["!a:x": room("!a:x")])
-        try await ingestor.clearAccountData()
-        #expect(try await count("rooms") == 0)
-        #expect(try await ingestor.load(reconnect: true) == ResumePoint())
-    }
-
     @Test func theFileSurvivesReopeningButNotASchemaChange() async throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).db")
         defer {

@@ -16,7 +16,7 @@ import ImuksDatabase
 /// - The data belongs to one Matrix user on one gomuks device; if the backend reports a different one,
 ///   everything is wiped and a full sync forced.
 /// - A full sync older than a day is redone anyway, as a backstop for anything a catch-up can miss.
-public final class SyncIngestor: ResumeStore, AccountScoped {
+public final class SyncIngestor: ResumeStore {
     private static let member = "m.room.member"
 
     private let database: CacheDatabase
@@ -94,10 +94,6 @@ public final class SyncIngestor: ResumeStore, AccountScoped {
             meta.avatar = avatar.nonBlank
             try meta.insert(db)
         }
-    }
-
-    public func clearAccountData() async throws {
-        try await database.writer.write(CacheDatabase.wipe)
     }
 
     @Sendable private static func meta(_ db: Database) throws -> SyncMetaRecord? {

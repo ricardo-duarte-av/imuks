@@ -55,6 +55,10 @@ public final class URLSessionTransport: HTTPTransport {
         return LineResponse(status: status, lines: lines)
     }
 
+    #if canImport(Darwin)
+        public func dropIdleConnections() async { await session.flush() }
+    #endif
+
     private func start(_ request: HTTPRequest) async throws -> (Int, AsyncThrowingStream<Data, any Error>) {
         var urlRequest = URLRequest(url: request.url)
         urlRequest.httpMethod = request.method

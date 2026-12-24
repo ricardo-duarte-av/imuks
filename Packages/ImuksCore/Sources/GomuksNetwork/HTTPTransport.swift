@@ -57,4 +57,11 @@ public protocol HTTPTransport: Sendable {
     func send(_ request: HTTPRequest) async throws -> HTTPResponse
     /// Returns once the response headers are in. Dropping the lines closes the connection.
     func open(_ request: HTTPRequest) async throws -> LineResponse
+    /// Makes the next requests use fresh connections. One left from before the app was suspended, or from
+    /// another network, may have died silently, and a request on it hangs until it times out.
+    func dropIdleConnections() async
+}
+
+extension HTTPTransport {
+    public func dropIdleConnections() async {}
 }
