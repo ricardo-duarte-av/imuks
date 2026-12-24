@@ -81,30 +81,22 @@ import Testing
     }
 
     #if canImport(Darwin)
-        /// Not a requirement but a measurement (milestone M1, step 6): what URLSession does with a compressed
-        /// stream that's flushed but never ends. The result goes in the log.
-        @Test(arguments: [
-            ("raw deflate", "deflate", "qlZKzs/NTcxLUbJSKirNi89MUdJRKkotLE0tLgFxrAx0lFISSxKVrKph8lZKhkbGQFU5mcUlqXmpRWAxE6PaWi4AAAAA//8=", "yyvNyeGqRjIxMy+zJB7ILchJLUnFaTBQJwA="),
-            ("zlib deflate", "deflate", "eJyqVkrOz81NzEtRslIqKs2Lz0xR0lEqSi0sTS0uAXGsDHSUUhJLEpWsqmHyVkqGRsZAVTmZxSWpealFYDETo9paLgAAAAD//w==", "yyvNyeGqRjIxMy+zJB7ILchJLUnFaTBQJwDvyS0K"),
-            ("zstd", "zstd", "KLUv/QRoaAIAeyJjb21tYW5kIjoicnVuX2lkIiwicmVxdWVzdF9pZCI6MCwiZGF0YSI6eyJydW5faWQiOiIxMjMiLCJsaXN0ZW5lcl9pZCI6NDJ9fQo=", "/QAAVAFudWxsCmluaXRfY29tcGxldGV9fQoCEAbc8itOC0Ovoe8="),
-        ])
-        func probeCompressedStreaming(name: String, encoding: String, first: String, rest: String) async throws {
+        /// The stream is compressed, flushed after each event, and never ends: every event has to come out
+        /// of the decoder when it arrives.
+        @Test func deflatedEventsAreDecodedAsTheyArrive() async throws {
+            let first = "qlZKzs/NTcxLUbJSKirNi89MUdJRKkotLE0tLgFxrAx0lFISSxKVrKph8lZKhkbGQFU5mcUlqXmpRWAxE6PaWi4AAAAA//8="
+            let release = DispatchSemaphore(value: 0)
             let server = try TestServer { connection in
-                connection.write(Self.head + "Content-Encoding: \(encoding)\r\n\r\n")
+                connection.write(Self.head + "Content-Encoding: deflate\r\n\r\n")
                 connection.write(Array(Data(base64Encoded: first)!))
-                Thread.sleep(forTimeInterval: 2)
-                connection.write(Array(Data(base64Encoded: rest)!))
+                _ = release.wait(timeout: .now() + 10)
             }
-            let start = ContinuousClock.now
-            var report: [String] = []
-            do {
-                for try await line in try await lines(server, encoding: encoding).lines {
-                    let text = String(decoding: line, as: UTF8.self)
-                    let decoded = [runLine, initLine, "null"].contains(text)
-                    report.append("\(decoded ? "decoded" : "garbled") after \(ContinuousClock.now - start)")
-                }
-            } catch { report.append("failed: \(error)") }
-            print("PROBE \(name): \(report)")
+            var lines = try await lines(server, encoding: "deflate").lines.makeAsyncIterator()
+            let started = ContinuousClock.now
+            let line = try await lines.next()
+            release.signal()
+            #expect(line.map { String(decoding: $0, as: UTF8.self) } == runLine)
+            #expect(ContinuousClock.now - started < .seconds(5))
         }
     #endif
 }

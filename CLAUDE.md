@@ -3,6 +3,8 @@
 - Work on `main`. Never create a git branch unless explicitly asked to.
 - The app only builds in GitHub CI (`.github/workflows/ci.yml`): there's no Mac here. After a push, check the run
   and look at the `screenshots` artifact, not just whether it passed.
+- Every build becomes a GitHub pre-release whose text starts with `RELEASE_NOTES.md`: keep it true for the tester
+  (what works, what doesn't yet, what to try) in the same push as the change.
 - `scripts/test-core.sh` runs the core's tests locally in Docker. Run it before pushing a change to
   `Packages/ImuksCore`, which must keep building on Linux (no UIKit, SwiftUI or Apple-only APIs without `#if`).
 - This repo is public. Never commit credentials, server addresses, or anything captured from a real account, and

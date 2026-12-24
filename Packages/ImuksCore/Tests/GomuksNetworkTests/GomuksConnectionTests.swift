@@ -129,9 +129,14 @@ struct GomuksConnectionTests {
         ])
         let connection = connection(transport, acknowledgeEvery: .milliseconds(20))
         let running = Task { await connection.run() }
-        try await Task.sleep(for: .milliseconds(300))
+        @Sendable func pings() -> [HTTPRequest] { transport.requests.filter { $0.url.path.hasSuffix("/sse/ping") } }
+        try await within(.seconds(10)) {
+            while pings().isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        }
+        // Time for a second one, which mustn't come.
+        try await Task.sleep(for: .milliseconds(200))
         running.cancel()
-        let pings = transport.requests.filter { $0.url.path.hasSuffix("/sse/ping") }
+        let pings = pings()
         #expect(pings.count == 1)
         #expect(pings.first?.query("last_received_event") == "-10")
         #expect(pings.first?.query("listener_id") == "42")

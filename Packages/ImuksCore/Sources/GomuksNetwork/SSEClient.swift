@@ -36,6 +36,14 @@ public struct HTTPStatusError: Error, Sendable, Equatable {
 /// One `GET /_gomuks/sse` connection in `application/jsonl` form: one JSON object per line, `null` as the
 /// keepalive (every ~15 s). Reconnecting is `GomuksConnection`'s job.
 public struct SSEClient: Sendable {
+    /// About a quarter of the size. gomuks' deflate has no zlib header, which Apple's URLSession decodes, as
+    /// it arrives; it doesn't know zstd, and Linux (only for tests) does neither.
+    #if canImport(Darwin)
+        private static let encoding = "deflate"
+    #else
+        private static let encoding = "identity"
+    #endif
+
     private let client: GomuksClient
 
     public init(client: GomuksClient) { self.client = client }
@@ -44,9 +52,8 @@ public struct SSEClient: Sendable {
     public func open(_ resume: ResumePoint) async throws -> AsyncThrowingStream<[UInt8], any Error> {
         let response = try await client.open(
             { $0.gomuks("sse", query: resume.query) },
-            // URLSession asks for compression unless told otherwise, and gomuks' deflate is raw, without
-            // the zlib header HTTP calls for. Uncompressed until decoding mid-stream is proven.
-            headers: ["Accept": "application/jsonl", "Accept-Encoding": "identity"]
+            // Left to itself, URLSession also offers encodings that gomuks would send in a form it can't read.
+            headers: ["Accept": "application/jsonl", "Accept-Encoding": Self.encoding]
         )
         guard response.status == 200 else { throw HTTPStatusError(status: response.status) }
         return response.lines

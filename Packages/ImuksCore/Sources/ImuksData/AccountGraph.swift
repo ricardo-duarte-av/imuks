@@ -15,6 +15,7 @@ public final class AccountGraph: Sendable {
     public let outbox: Outbox
     public let outboxDatabase: OutboxDatabase
     public let timelines: TimelineStore
+    public let media: MediaStore
     let push: any PushRegistrar
     private let following: Task<Void, Never>
 
@@ -45,6 +46,7 @@ public final class AccountGraph: Sendable {
         self.outboxDatabase = outboxDatabase
         self.connection = connection
         self.timelines = timelines
+        media = MediaStore(client: client, directory: locations.media(for: account.id))
         stream = StreamController(connection: connection, transport: transport)
         outbox = Outbox(database: outboxDatabase, transport: exec.once, onAccepted: { await timelines.addLocalEcho($0) })
         push = NoPush()

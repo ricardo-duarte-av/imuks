@@ -155,7 +155,7 @@ public struct FormattedText: Sendable, Equatable {
 
 public struct Media: Sendable, Equatable {
     /// What decrypts a file: gomuks needs to be told for those it holds no key for (gallery items).
-    public struct Keys: Sendable, Equatable {
+    public struct Keys: Sendable, Hashable {
         public var key: String
         public var iv: String
         public var sha256: String

@@ -170,6 +170,14 @@ final class AccountsTests {
         #expect(secrets.secret("someone.password") == nil)
     }
 
+    /// Before the phone's first unlock the list is there but can't be read.
+    @Test func anUnreadableAccountListKeepsTheLogins() async throws {
+        secrets.setSecret("mine", for: "someone.password")
+        try FileManager.default.createDirectory(at: locations.accountList, withIntermediateDirectories: true)
+        #expect(throws: (any Error).self) { try launch() }
+        #expect(secrets.secret("someone.password") == "mine")
+    }
+
     @Test func aDamagedCacheIsRebuilt() async throws {
         let alice = try await login(try launch(), "alice")
         await alice.close()

@@ -9,10 +9,11 @@ on:
 permissions:
   contents: read
 
-# macOS runners can take a while to come up: don't spend them on a commit that's been superseded.
+# A push waits for the running build, so that each one that starts gets to its release. Of those waiting, only
+# the newest is built.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
@@ -83,3 +84,26 @@ jobs:
           name: imuks-${{ github.run_number }}-ipa
           path: build/*.ipa
           if-no-files-found: error
+
+  # Every build that packages gets a pre-release, so that testers need no GitHub account to download it.
+  release:
+    name: Release
+    needs: ipa
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 } # the notes list the commits since the last build
+      - uses: actions/download-artifact@v8
+        with:
+          name: imuks-${{ github.run_number }}-ipa
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: ${{ github.run_number }}
+        run: |
+          version=$(sed -n 's/.*MARKETING_VERSION: *//p' project.yml)
+          scripts/release-notes.sh "$GITHUB_SHA" > "$RUNNER_TEMP/notes.md"
+          gh release create "build-$BUILD" "imuks-$BUILD.ipa" --prerelease --target "$GITHUB_SHA" \
+            --title "imuks $version ($BUILD)" --notes-file "$RUNNER_TEMP/notes.md"

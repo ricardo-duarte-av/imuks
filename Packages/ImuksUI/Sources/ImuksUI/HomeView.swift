@@ -1,94 +1,192 @@
+import ImuksData
+import ImuksModels
 import SwiftUI
 
-/// The app's tabs. For now (milestone M0) they hold sample rows: enough content to see the system's
-/// glass bars working on a real device, before there's a login.
-public struct HomeView: View {
+/// The app's tabs, for one account.
+struct HomeView: View {
     private enum HomeTab: Hashable { case chats, dms, spaces, search }
 
-    private let build: String
+    let account: AccountModel
+    let login: LoginModel
+    let build: String
     @State private var tab = HomeTab.chats
     @State private var query = ""
+    @State private var showsAccount = false
 
-    public init(build: String) { self.build = build }
-
-    public var body: some View {
+    var body: some View {
         TabView(selection: $tab) {
             Tab(value: HomeTab.chats) {
-                NavigationStack { SampleRooms(build: build) }
+                home(Text("Chats", bundle: .module)) {
+                    RoomsView(
+                        rooms: account.rooms.rooms, isLoading: !account.rooms.isComplete,
+                        empty: Text("No chats yet", bundle: .module), icon: "bubble.left.and.bubble.right"
+                    )
+                }
             } label: {
                 Label { Text("Chats", bundle: .module) } icon: { Image(systemName: "bubble.left.and.bubble.right") }
             }
+            .badge(account.rooms.chatsUnread.notifying)
             Tab(value: HomeTab.dms) {
-                EmptyTab(title: Text("DMs", bundle: .module), message: Text("No direct messages yet", bundle: .module), icon: "person")
+                home(Text("DMs", bundle: .module)) {
+                    RoomsView(
+                        rooms: account.rooms.directMessages, isLoading: !account.rooms.isComplete,
+                        empty: Text("No direct messages yet", bundle: .module), icon: "person"
+                    )
+                }
             } label: {
                 Label { Text("DMs", bundle: .module) } icon: { Image(systemName: "person") }
             }
+            .badge(account.rooms.dmsUnread.notifying)
             Tab(value: HomeTab.spaces) {
-                EmptyTab(title: Text("Spaces", bundle: .module), message: Text("No spaces yet", bundle: .module), icon: "square.grid.2x2")
+                home(Text("Spaces", bundle: .module)) { SpacesView(account: account) }
             } label: {
                 Label { Text("Spaces", bundle: .module) } icon: { Image(systemName: "square.grid.2x2") }
             }
+            .badge(account.rooms.spacesUnread.notifying)
             Tab(value: HomeTab.search, role: .search) {
-                EmptyTab(title: Text("Search", bundle: .module), message: Text("Nothing to search yet", bundle: .module), icon: "magnifyingglass")
-                    .searchable(text: $query)
+                NavigationStack {
+                    SearchView(rooms: account.search(query), query: query)
+                        .navigationTitle(Text("Search", bundle: .module))
+                }
+                .searchable(text: $query, prompt: Text("Room names", bundle: .module))
             } label: {
                 Label { Text("Search", bundle: .module) } icon: { Image(systemName: "magnifyingglass") }
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
+        .sheet(isPresented: $showsAccount) { AccountView(account: account, login: login, build: build) }
+    }
+
+    /// What the three room tabs share.
+    private func home(_ title: Text, @ViewBuilder content: () -> some View) -> some View {
+        NavigationStack {
+            content()
+                .refreshable { await account.refresh() }
+                .navigationTitle(title)
+                .navigationSubtitle(StatusText.text(account.status))
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { showsAccount = true } label: {
+                            AvatarView(
+                                id: account.rooms.profile?.userID ?? account.username,
+                                name: account.rooms.profile?.name ?? account.username,
+                                mxc: account.rooms.profile?.avatar, size: 32
+                            )
+                            .accessibilityHidden(false)
+                            .accessibilityLabel(Text("Account", bundle: .module))
+                        }
+                        .accessibilityIdentifier("account")
+                    }
+                }
+        }
     }
 }
 
-private struct EmptyTab: View {
-    let title: Text
-    let message: Text
+enum StatusText {
+    /// Nothing while all is well.
+    static func text(_ status: AccountModel.Status) -> Text {
+        switch status {
+        case .live: Text(verbatim: "")
+        case .connecting: Text("Connecting…", bundle: .module)
+        case .syncing: Text("Syncing…", bundle: .module)
+        case .offline: Text("Offline", bundle: .module)
+        case .loginRejected: Text("Log in again", bundle: .module)
+        }
+    }
+}
+
+struct RoomsView: View {
+    let rooms: [RoomSummary]
+    let isLoading: Bool
+    let empty: Text
     let icon: String
 
     var body: some View {
-        NavigationStack {
-            ContentUnavailableView { Label { message } icon: { Image(systemName: icon) } }
-                .navigationTitle(title)
-        }
+        List(rooms) { RoomRow(room: $0) }
+            .listStyle(.plain)
+            .overlay {
+                if rooms.isEmpty {
+                    if isLoading {
+                        ProgressView()
+                    } else {
+                        ContentUnavailableView { Label { empty } icon: { Image(systemName: icon) } }
+                    }
+                }
+            }
     }
 }
 
-private struct SampleRooms: View {
-    let build: String
-    private let colors: [Color] = [.blue, .orange, .green, .purple, .pink, .teal]
+private struct SearchView: View {
+    let rooms: [RoomSummary]
+    let query: String
 
     var body: some View {
-        List {
-            Section {
-                ForEach(1..<41) { number in
-                    HStack(spacing: 12) {
-                        Circle()
-                            .fill(colors[number % colors.count].gradient)
-                            .frame(width: 44, height: 44)
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Sample room \(number)", bundle: .module).font(.headline)
-                            Text("Sample message, to see text scroll under the bars", bundle: .module)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(2)
-                        }
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-            } footer: {
-                Text("Build \(build)", bundle: .module)
-            }
+        List(rooms) { RoomRow(room: $0) }
+            .listStyle(.plain)
+            .overlay { if rooms.isEmpty, !query.isEmpty { ContentUnavailableView.search(text: query) } }
+    }
+}
+
+private struct SpacesView: View {
+    let account: AccountModel
+
+    var body: some View {
+        List(account.rooms.spaces) { space in
+            NavigationLink(value: space.id) { SpaceRow(space: space) }
         }
         .listStyle(.plain)
-        .navigationTitle(Text("Chats", bundle: .module))
-        .navigationSubtitle(Text("Build \(build)", bundle: .module))
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {} label: {
-                    Label { Text("New chat", bundle: .module) } icon: { Image(systemName: "square.and.pencil") }
+        .overlay {
+            if account.rooms.spaces.isEmpty {
+                if account.rooms.isComplete {
+                    ContentUnavailableView {
+                        Label { Text("No spaces yet", bundle: .module) } icon: { Image(systemName: "square.grid.2x2") }
+                    }
+                } else {
+                    ProgressView()
                 }
-                .disabled(true)
             }
         }
+        .navigationDestination(for: String.self) { SpaceView(account: account, id: $0) }
+    }
+}
+
+/// A space's subspaces, then every room anywhere below it.
+private struct SpaceView: View {
+    let account: AccountModel
+    let id: String
+
+    var body: some View {
+        let subspaces = account.rooms.subspaces(of: id)
+        List {
+            if !subspaces.isEmpty {
+                Section {
+                    ForEach(subspaces) { space in NavigationLink(value: space.id) { SpaceRow(space: space) } }
+                }
+            }
+            Section { ForEach(account.rooms.rooms(in: id)) { RoomRow(room: $0) } }
+        }
+        .listStyle(.plain)
+        .navigationTitle(Text(verbatim: account.rooms.space(id)?.name ?? ""))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct SpaceRow: View {
+    let space: SpaceSummary
+
+    var body: some View {
+        HStack(spacing: 12) {
+            AvatarView(id: space.id, name: space.name, mxc: space.avatar, size: 48, isSpace: true)
+            Text(verbatim: space.name).font(.headline).lineLimit(2)
+            Spacer(minLength: 8)
+            if space.unread.mentioning > 0 {
+                BadgeView(badge: .mention(space.unread.notifying))
+            } else if space.unread.notifying > 0 {
+                BadgeView(badge: .count(space.unread.notifying))
+            } else if space.unread.any > 0 {
+                BadgeView(badge: .dot)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }

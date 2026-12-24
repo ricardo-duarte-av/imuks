@@ -32,13 +32,15 @@ public actor AccountRegistry {
     public init(locations: StorageLocations, secrets: any SecretStore) throws {
         file = locations.accountList
         self.secrets = secrets
-        guard let data = try? Data(contentsOf: file) else {
+        guard FileManager.default.fileExists(atPath: file.path) else {
             // The Keychain outlives the app: after a reinstall it still holds the old logins.
             try secrets.removeAll()
             state = CurrentValue(State())
             return
         }
-        var saved = try JSONDecoder().decode(State.self, from: data)
+        // There but unreadable (iOS can launch us before the phone's first unlock) must not pass for a new
+        // install: that would throw the logins away.
+        var saved = try JSONDecoder().decode(State.self, from: Data(contentsOf: file))
         if saved.shown == nil { saved.shownID = saved.accounts.first?.id }
         state = CurrentValue(saved)
     }

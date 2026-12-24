@@ -47,6 +47,12 @@ public actor Accounts {
         for account in registry.state.value.accounts { try await graph(account.id)?.outbox.start() }
     }
 
+    /// True while any account still has something on its way out.
+    public func isSending() async -> Bool {
+        for graph in graphs.values where await graph.outbox.isSending { return true }
+        return false
+    }
+
     /// Signs in and shows the account. Signing in to one we already have refreshes its login.
     public func login(server: String, username: String, password: String) async -> LoginResult {
         guard let url = URL.gomuksServer(server) else { return .invalidAddress }
@@ -57,7 +63,10 @@ public actor Accounts {
         case .success(let token):
             do {
                 let account = try await registry.signIn(credentials, token: token)
-                try await graph(account.id)?.outbox.start()
+                let graph = try graph(account.id)
+                await graph?.outbox.start()
+                // One we had may have given up on its old password.
+                await graph?.stream.restart()
                 return .success(accountID: account.id)
             } catch {
                 return .failed("Couldn't save the login: \(error)")
@@ -77,7 +86,9 @@ public actor Accounts {
         graphs[id] = nil
         try await registry.remove(id)
         await graph?.close()
-        let directory = locations.directory(for: id)
-        if FileManager.default.fileExists(atPath: directory.path) { try FileManager.default.removeItem(at: directory) }
+        for directory in [locations.directory(for: id), locations.media(for: id)]
+        where FileManager.default.fileExists(atPath: directory.path) {
+            try FileManager.default.removeItem(at: directory)
+        }
     }
 }

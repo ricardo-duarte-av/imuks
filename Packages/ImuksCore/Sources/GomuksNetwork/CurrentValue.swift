@@ -6,7 +6,7 @@ public final class CurrentValue<Value: Sendable & Equatable>: Sendable {
     private struct State {
         var value: Value
         var nextID = 0
-        var followers: [Int: AsyncStream<Value>.Continuation] = [:]
+        var followers: [Int: AsyncStream<Void>.Continuation] = [:]
     }
 
     private let state: Mutex<State>
@@ -21,26 +21,28 @@ public final class CurrentValue<Value: Sendable & Equatable>: Sendable {
     public func set(_ value: Value) { update { $0 = value } }
 
     public func update(_ change: (inout Value) -> Void) {
-        // Yielding inside the lock keeps every follower's values in order.
-        state.withLock { state in
+        let followers = state.withLock { state in
             let old = state.value
             change(&state.value)
-            guard state.value != old else { return }
-            for follower in state.followers.values { follower.yield(state.value) }
+            return state.value == old ? [] : Array(state.followers.values)
         }
+        // Never inside the lock: waking a task takes the task's own lock, which cancelling it holds while
+        // `onTermination` below waits for ours. Followers read the value themselves, so order doesn't matter.
+        for follower in followers { follower.yield() }
     }
 
-    public func values() -> AsyncStream<Value> {
-        AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+    public func values() -> some AsyncSequence<Value, Never> & Sendable {
+        AsyncStream<Void>(bufferingPolicy: .bufferingNewest(1)) { continuation in
             let id = state.withLock { state in
                 state.nextID += 1
                 state.followers[state.nextID] = continuation
-                continuation.yield(state.value)
                 return state.nextID
             }
             continuation.onTermination = { [weak self] _ in
                 self?.state.withLock { _ = $0.followers.removeValue(forKey: id) }
             }
+            continuation.yield()
         }
+        .compactMap { [weak self] in self?.value }
     }
 }

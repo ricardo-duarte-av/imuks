@@ -8,9 +8,11 @@ let package = Package(
     products: [
         .library(name: "ImuksUI", targets: ["ImuksUI"]),
     ],
+    dependencies: [.package(path: "../ImuksCore")],
     targets: [
         .target(
             name: "ImuksUI",
+            dependencies: [.product(name: "ImuksCore", package: "ImuksCore")],
             resources: [.process("Resources")],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
