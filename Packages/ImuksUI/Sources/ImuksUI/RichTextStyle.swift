@@ -22,7 +22,7 @@ extension AttributedString {
         if style.contains(.italic) { intent.insert(.emphasized) }
         if style.contains(.strikethrough) { intent.insert(.strikethrough) }
         if style.contains(.code) { intent.insert(.code) }
-        if !intent.isEmpty { inlinePresentationIntent = intent }
-        if style.contains(.underline) { swiftUI.underlineStyle = .single }
+        if !intent.isEmpty { self.inlinePresentationIntent = intent }
+        if style.contains(.underline) { self.swiftUI.underlineStyle = .single }
     }
 }
