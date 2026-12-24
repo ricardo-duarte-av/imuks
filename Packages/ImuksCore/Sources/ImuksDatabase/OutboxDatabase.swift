@@ -29,11 +29,16 @@ public struct OutboxEntry: Codable, Sendable, Equatable, Identifiable, Fetchable
     /// An attempt may have reached gomuks without an answer: never re-issue it under a new txnID.
     public var maybeDelivered = false
     public var error: String?
+    /// A file to upload first, by its name in the account's uploads directory; nil once that's done.
+    public var file: String?
+    /// The file has to be encrypted, as the room is.
+    public var encryptsFile = false
 
     public var id: String { localID }
 
     public init(
-        localID: String, roomID: String, createdAt: Int64, command: String, params: String, txnID: String, startTs: Int64
+        localID: String, roomID: String, createdAt: Int64, command: String, params: String, txnID: String,
+        startTs: Int64, file: String? = nil, encryptsFile: Bool = false
     ) {
         self.localID = localID
         self.roomID = roomID
@@ -42,6 +47,24 @@ public struct OutboxEntry: Codable, Sendable, Equatable, Identifiable, Fetchable
         self.params = params
         self.txnID = txnID
         self.startTs = startTs
+        self.file = file
+        self.encryptsFile = encryptsFile
+    }
+}
+
+/// What was being written in a room when it was left.
+public struct Draft: Codable, Sendable, Equatable, FetchableRecord, PersistableRecord {
+    public static let databaseTableName = "drafts"
+
+    public var roomID: String
+    public var text: String
+    /// The message it answers, as the composer keeps it.
+    public var reply: String?
+
+    public init(roomID: String, text: String, reply: String? = nil) {
+        self.roomID = roomID
+        self.text = text
+        self.reply = reply
     }
 }
 
@@ -73,6 +96,17 @@ public struct OutboxDatabase: Sendable {
                 t.column("error", .text)
             }
         }
+        migrator.registerMigration("v2") { db in
+            try db.alter(table: "outbox") { t in
+                t.add(column: "file", .text)
+                t.add(column: "encryptsFile", .boolean).notNull().defaults(to: false)
+            }
+            try db.create(table: "drafts") { t in
+                t.primaryKey("roomID", .text)
+                t.column("text", .text).notNull()
+                t.column("reply", .text)
+            }
+        }
         try migrator.migrate(writer)
     }
 
@@ -96,6 +130,7 @@ public struct OutboxDatabase: Sendable {
         _ = try await writer.write { db in
             try Self.one(entry.localID).updateAll(
                 db,
+                Column("params").set(to: entry.params), Column("file").set(to: entry.file),
                 Column("txnID").set(to: entry.txnID), Column("startTs").set(to: entry.startTs),
                 Column("state").set(to: entry.state.rawValue),
                 Column("maybeDelivered").set(to: entry.maybeDelivered), Column("error").set(to: entry.error)
@@ -111,6 +146,26 @@ public struct OutboxDatabase: Sendable {
     public func nextQueued(in roomID: String) async throws -> OutboxEntry? {
         try await writer.read { db in
             try Self.inRoom(roomID).filter(Column("state") == OutboxEntry.State.queued.rawValue).fetchOne(db)
+        }
+    }
+
+    /// Every file still needed.
+    public func files() async throws -> Set<String> {
+        try await writer.read { try String.fetchSet($0, sql: "SELECT file FROM outbox WHERE file IS NOT NULL") }
+    }
+
+    public func draft(in roomID: String) async throws -> Draft? {
+        try await writer.read { try Draft.fetchOne($0, key: roomID) }
+    }
+
+    /// One with nothing in it is forgotten.
+    public func save(_ draft: Draft) async throws {
+        try await writer.write { db in
+            if draft.text.isEmpty, draft.reply == nil {
+                _ = try Draft.deleteOne(db, key: draft.roomID)
+            } else {
+                try draft.save(db)
+            }
         }
     }
 

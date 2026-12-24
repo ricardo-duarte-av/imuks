@@ -105,9 +105,103 @@ final class ScreenshotTests: XCTestCase {
         screenshot("picture")
     }
 
-    private func openGarden() -> XCUIApplication {
+    func testWritingLight() { writeAndAnswer("write-light", arguments: ["--demo"]) }
+
+    func testWritingDark() { writeAndAnswer("write-dark", arguments: ["--demo", "--dark"]) }
+
+    private func writeAndAnswer(_ name: String, arguments: [String]) {
+        let app = openGarden(arguments)
+        let field = app.descendants(matching: .any)["composer"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        let last = message("Saturday at 10", in: app)
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        // The conversation goes up with the keyboard, down to its last message.
+        XCTAssertLessThan(last.frame.maxY, field.frame.minY)
+        screenshot("\(name)-keyboard")
+        field.typeText("I'll bring the cake")
+        app.buttons["send"].tap()
+        XCTAssertTrue(message("I'll bring the cake", in: app).waitForExistence(timeout: 5))
+        XCTAssertLessThan(message("I'll bring the cake", in: app).frame.maxY, field.frame.minY)
+
+        last.press(forDuration: 1)
+        XCTAssertTrue(app.buttons["Reply"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.5)
+        screenshot("\(name)-menu")
+        app.buttons["Reply"].tap()
+        XCTAssertTrue(app.buttons["cancel-mode"].waitForExistence(timeout: 5))
+        field.typeText("Gloves packed, the thick ones, since the last pair didn't survive the brambles")
+        Thread.sleep(forTimeInterval: 0.5)
+        screenshot("\(name)-reply")
+        app.buttons["send"].tap()
+        XCTAssertTrue(app.buttons["cancel-mode"].waitForNonExistence(timeout: 5))
+
+        field.typeText("This one won't go")
+        app.buttons["send"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["unsent"].firstMatch.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.5)
+        screenshot("\(name)-sent")
+    }
+
+    func testReactingEditingAndSwipingToReply() {
+        let app = openGarden()
+        let mine = message("Count me in for lunch", in: app)
+        mine.press(forDuration: 1)
+        app.buttons["Edit"].tap()
+        let field = app.descendants(matching: .any)["composer"].firstMatch
+        XCTAssertTrue(app.buttons["cancel-mode"].waitForExistence(timeout: 5))
+        field.typeText(", and dessert")
+        screenshot("edit")
+        app.buttons["send"].tap()
+        XCTAssertTrue(message("Count me in for lunch too, and dessert", in: app).waitForExistence(timeout: 5))
+
+        let last = message("Saturday at 10", in: app)
+        last.press(forDuration: 1)
+        app.buttons["More reactions…"].tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        screenshot("reactions")
+        app.buttons["grinning face"].firstMatch.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS '😀'")).firstMatch.waitForExistence(timeout: 5))
+
+        last.swipeLeft()
+        XCTAssertTrue(app.buttons["cancel-mode"].waitForExistence(timeout: 5))
+        screenshot("swiped")
+    }
+
+    func testSendingAPhoto() {
+        let app = openGarden()
+        app.descendants(matching: .any)["add-photos"].firstMatch.tap()
+        let photo = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo'")).firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 1)
+        photo.tap()
+        screenshot("photo-picker")
+        app.buttons["Add"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Remove photo"].waitForExistence(timeout: 20))
+        screenshot("photo-attached")
+        app.buttons["send"].tap()
+        XCTAssertTrue(app.buttons["Remove photo"].waitForNonExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 2)
+        screenshot("photo-sent")
+    }
+
+    func testARoomForReadingOnly() {
         let app = XCUIApplication()
         app.launchArguments = ["--demo"]
+        app.launch()
+        let garden = room("Community Garden", in: app)
+        XCTAssertTrue(garden.waitForExistence(timeout: 30))
+        app.swipeUp()
+        room("Local Radio", in: app).tap()
+        XCTAssertTrue(app.staticTexts["You can't write in this room"].waitForExistence(timeout: 10))
+        screenshot("read-only")
+    }
+
+    private func openGarden(_ arguments: [String] = ["--demo"]) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = arguments
         app.launch()
         let garden = room("Community Garden", in: app)
         XCTAssertTrue(garden.waitForExistence(timeout: 30))

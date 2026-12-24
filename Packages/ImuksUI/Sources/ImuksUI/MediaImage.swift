@@ -54,7 +54,7 @@ struct MediaImage: View {
     }
 
     /// Straight to the size it's shown at, off the main thread.
-    @concurrent private nonisolated static func decode(_ data: Data, pixels: Int) async -> UIImage? {
+    @concurrent nonisolated static func decode(_ data: Data, pixels: Int) async -> UIImage? {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true, // turned the way it was taken

@@ -197,6 +197,8 @@ public struct Event: Sendable, Equatable, JSONDecodable {
     public var pending = false
     /// Reaction key → count, aggregated by gomuks. Keys may be `mxc://` URIs (custom emoji).
     public var reactions: [String: Int]?
+    /// Reaction key → our own reactions' event IDs.
+    public var ownReactions: [String: [String]] = [:]
     public var lastEditRowID: Int64?
     public var unreadType = 0
     /// MSC4354: how long after `timestamp` this event stays sticky; nil for ordinary events.
@@ -237,6 +239,7 @@ public struct Event: Sendable, Equatable, JSONDecodable {
         sendError = json.string("send_error")
         pending = json.bool("pending")
         reactions = json.object("reactions")?.compactMapValues(\.int)
+        ownReactions = (json.object("own_reactions") ?? [:]).mapValues { ($0.array ?? []).compactMap(\.string) }
         lastEditRowID = json["last_edit_rowid"]?.int64
         unreadType = json.int("unread_type")
         stickyDurationMs = json["sticky_duration_ms"]?.int64

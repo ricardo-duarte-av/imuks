@@ -14,7 +14,7 @@ public enum TimelineItem: Sendable, Equatable, Identifiable {
     /// Stable across updates.
     public var id: String {
         switch self {
-        case .message(let item): "e:\(item.rowID)"
+        case .message(let item): item.key.map { "o:\($0)" } ?? "e:\(item.rowID)"
         case .stateChange(let item): "e:\(item.rowID)"
         case .hidden(let item): "e:\(item.rowID)"
         case .day(let day): "day:\(Int64(day.timeIntervalSince1970))"
@@ -70,6 +70,10 @@ public struct MessageItem: Sendable, Equatable {
     /// Who has read up to here: not us, not the sender, latest first.
     public var readBy: [Reader] = []
     public var sendState: SendState
+    /// Set for one sent in this run of the app: see `TimelineSnapshot.keys`.
+    var key: String?
+    /// What to send again, or throw away, when it didn't get through.
+    public var unsent: Unsent?
     /// Ours and editable: what to put in the composer. gomuks' record of what was typed, else the body.
     public var editSource: String?
     /// In a thread: its root.
@@ -80,6 +84,9 @@ public struct MessageItem: Sendable, Equatable {
     /// It names us or the whole room, or a push rule highlighted it.
     public var mentionsMe: Bool
     public var isSoftFailed: Bool
+
+    /// The homeserver has it: it can be answered, reacted to and deleted.
+    public var isAtServer: Bool { eventID.hasPrefix("$") }
 
     /// `/me`: an action line, outside the bubbles and their groups.
     public var isEmote: Bool {
@@ -252,8 +259,18 @@ public struct SenderLabel: Sendable, Equatable {
 public enum SendState: Sendable, Equatable {
     case sent
     case sending
-    /// The homeserver refused it.
+    /// gomuks or the homeserver refused it.
     case failed(String)
+    /// The connection went before gomuks answered: it may have been sent, or not.
+    case unknown
+}
+
+/// Where a message (or an edit of one) that isn't sent yet is waiting.
+public enum Unsent: Sendable, Equatable {
+    /// In our outbox, under this ID.
+    case here(String)
+    /// At gomuks, under this transaction ID.
+    case atGomuks(String)
 }
 
 public struct Reader: Sendable, Equatable {

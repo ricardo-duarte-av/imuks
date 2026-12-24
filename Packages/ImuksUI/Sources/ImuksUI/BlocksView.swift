@@ -153,6 +153,9 @@ struct RichTextView: View {
 }
 
 extension Color {
+    /// Behind what we say, in light and dark alike: the accent colour of dark mode is too light for white text.
+    static let bubble = Color(red: 0.31, green: 0.275, blue: 0.898)
+
     init(rgb: UInt32) {
         self.init(
             red: Double(rgb >> 16 & 0xFF) / 255, green: Double(rgb >> 8 & 0xFF) / 255, blue: Double(rgb & 0xFF) / 255

@@ -38,5 +38,9 @@ public struct StorageLocations: Sendable {
 
     func media(for accountID: String) -> URL { caches.appendingPathComponent(accountID, isDirectory: true) }
     func cache(for accountID: String) -> URL { directory(for: accountID).appendingPathComponent("cache.db") }
+    /// Photos waiting to be sent.
+    func uploads(for accountID: String) -> URL {
+        directory(for: accountID).appendingPathComponent("uploads", isDirectory: true)
+    }
     func outbox(for accountID: String) -> URL { directory(for: accountID).appendingPathComponent("outbox.db") }
 }

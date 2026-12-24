@@ -1,6 +1,7 @@
 import Foundation
 import GomuksProtocol
 import ImuksData
+import ImuksDatabase
 import Observation
 
 /// An open room: its timeline, and how far it's been read.
@@ -15,6 +16,9 @@ public final class RoomModel {
     }
 
     public nonisolated let roomID: String
+    public let composer: ComposerModel
+    /// The room lets us write here, as far as we know.
+    public private(set) var canPost = true
     /// Newest first.
     public private(set) var rows: [TimelineRow] = []
     public private(set) var phase = Phase.loading
@@ -35,6 +39,9 @@ public final class RoomModel {
 
     @ObservationIgnored private let account: AccountModel
     @ObservationIgnored private var snapshot: TimelineSnapshot?
+    @ObservationIgnored private var unsent: [OutboxEntry] = []
+    /// We've just sent something: it should be seen.
+    @ObservationIgnored private var showsWhatWasSent = false
     @ObservationIgnored private var members: [String: MemberProfile] = [:]
     /// Members that gomuks has been asked for.
     @ObservationIgnored private var requested: Set<String> = []
@@ -48,6 +55,7 @@ public final class RoomModel {
     public init(roomID: String, account: AccountModel) {
         self.roomID = roomID
         self.account = account
+        composer = ComposerModel(graph: account.graph, roomID: roomID)
     }
 
     public var summary: RoomSummary? { account.room(roomID) }
@@ -66,8 +74,11 @@ public final class RoomModel {
         }
         async let timeline: Void = followTimeline()
         async let typing: Void = followTyping()
+        async let outbox: Void = followOutbox()
+        async let draft: Void = composer.load()
+        async let permission: Void = checkPermission()
         async let opening: Void = open()
-        _ = await (timeline, typing, opening)
+        _ = await (timeline, typing, outbox, draft, permission, opening)
     }
 
     /// Also for trying again.
@@ -82,6 +93,25 @@ public final class RoomModel {
             await show(snapshot)
             findMembers()
         }
+    }
+
+    private func followOutbox() async {
+        do {
+            for try await entries in graph.outboxDatabase.observe(roomID) {
+                unsent = entries
+                await rebuild()
+                // One of these has nowhere to say it failed, nor to be sent again from.
+                for entry in entries where entry.command != Outbox.sendMessage && entry.state != .queued {
+                    composer.problem = .changeRefused
+                    try await graph.outbox.discard(entry.localID)
+                }
+            }
+        } catch {} // left, or signed out
+    }
+
+    private func checkPermission() async {
+        guard let me else { return }
+        canPost = await graph.canSend(as: me, in: roomID, encrypted: summary?.isEncrypted ?? false)
     }
 
     private func followTyping() async {
@@ -105,9 +135,13 @@ public final class RoomModel {
             while isOutdated, let snapshot, snapshot.loaded {
                 isOutdated = false
                 let rows = await TimelineRow.rows(
-                    snapshot, me: me, members: members, readUpTo: marker?.eventID, reusing: self.rows
+                    snapshot, unsent: unsent, me: me, members: members, readUpTo: marker?.eventID, reusing: self.rows
                 )
                 if rows != self.rows { self.rows = rows }
+                if showsWhatWasSent, case .message(let newest) = rows.first?.item, newest.unsent != nil {
+                    showsWhatWasSent = false
+                    scrollToLatest()
+                }
                 phase = .ready
                 if isReading { markRead() }
             }
@@ -147,6 +181,54 @@ public final class RoomModel {
         Task {
             if await !graph.markRead(newest, in: roomID), marked == newest { marked = nil }
         }
+    }
+
+    // MARK: Writing
+
+    public func send() {
+        // Not knowing whether the room is encrypted, a file had better be.
+        if composer.send(encrypted: summary?.isEncrypted ?? true) { showsWhatWasSent = true }
+    }
+
+    public func reply(to message: MessageItem) { if canPost, message.isAtServer { composer.reply(to: message) } }
+
+    public func edit(_ message: MessageItem) {
+        let event = snapshot?.events.last { $0.eventID == message.eventID }
+        let edit = event?.lastEditRowID.flatMap { snapshot?.eventsByRowID[$0] }
+        composer.edit(message, content: edit?.effectiveContent["m.new_content"]?.object ?? event?.effectiveContent)
+    }
+
+    /// Reacts, or takes it back.
+    public func toggle(_ key: String, on message: MessageItem) {
+        guard message.isAtServer else { return }
+        let mine = message.reactions.first { $0.key == key }?.myEventID
+        change { [graph, roomID] in
+            if let mine { try await graph.redact(mine, in: roomID) } else {
+                try await graph.react(key, to: message.eventID, in: roomID)
+            }
+        }
+    }
+
+    /// For everyone.
+    public func delete(_ message: MessageItem) {
+        change { [graph, roomID] in try await graph.redact(message.eventID, in: roomID) }
+    }
+
+    public func resend(_ unsent: Unsent) { change { [graph] in try await graph.resend(unsent) } }
+
+    /// Forgets one that didn't get through.
+    public func discard(_ localID: String) { change { [graph] in try await graph.outbox.discard(localID) } }
+
+    private func change(_ body: @escaping () async throws -> Void) {
+        Task { do { try await body() } catch { composer.problem = .notKept } }
+    }
+
+    /// The room is off the screen, or the app is.
+    public func leave() async { await composer.leave() }
+
+    public func message(_ eventID: String) -> MessageItem? {
+        for row in rows { if case .message(let message) = row.item, message.eventID == eventID { return message } }
+        return nil
     }
 
     // MARK: History

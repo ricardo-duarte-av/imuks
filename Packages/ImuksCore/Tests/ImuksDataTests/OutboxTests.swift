@@ -1,3 +1,4 @@
+import Foundation
 import GomuksNetwork
 import GomuksProtocol
 import ImuksDatabase
@@ -57,7 +58,9 @@ struct OutboxTests {
             clock: { [gomuks] in gomuks.now.withLock(\.self) },
             firstRetry: .milliseconds(10),
             transport: { [gomuks] _, params, envelope in await gomuks.execute(params, envelope) },
-            onAccepted: { [gomuks] echo in gomuks.echoes.withLock { $0.append(echo.rowID) } }
+            onAccepted: { [gomuks] _, answer in
+                if let echo = try? Event(json: answer) { gomuks.echoes.withLock { $0.append(echo.rowID) } }
+            }
         )
     }
 
@@ -204,5 +207,72 @@ struct OutboxTests {
         for number in 0..<200 { try await send("!r", "\(number)") }
         try await eventually { try await all().isEmpty }
         #expect(gomuks.calls.withLock { $0.map(\.text) } == (0..<200).map(String.init))
+    }
+
+    private final class FileServer: Sendable {
+        let uploads = FileManager.default.temporaryDirectory.appendingPathComponent("imuks-uploads-\(UUID())")
+        let answers: Mutex<[ExecResult]>
+        let sent = Mutex<[JSONObject]>([])
+        init(_ answers: [ExecResult]) { self.answers = Mutex(answers) }
+
+        var files: [String] { (try? FileManager.default.contentsOfDirectory(atPath: uploads.path)) ?? [] }
+
+        func outbox(_ database: OutboxDatabase) -> Outbox {
+            Outbox(
+                database: database, firstRetry: .milliseconds(10),
+                transport: { [self] _, params, _ in
+                    sent.withLock { $0.append(params) }
+                    return .ok(.null)
+                },
+                uploads: uploads,
+                upload: { [self] _, _, _ in answers.withLock { $0.isEmpty ? .networkError(.notLoggedIn) : $0.removeFirst() } },
+                onAccepted: { _, _ in }
+            )
+        }
+    }
+
+    private static let photo: JSONObject = ["text": "", "base_content": ["msgtype": "m.image", "filename": "a.jpg"]]
+
+    @Test func aFileIsTriedUntilItIsUpAndWhatFollowsWaits() async throws {
+        let server = FileServer([
+            .networkError(TransportError("lost", neverReachedServer: false)),
+            .commandError(status: 502, errcode: nil, message: ""),
+            .ok(["msgtype": "m.file", "url": "mxc://x/1", "filename": "a.jpg"]),
+        ])
+        let database = try OutboxDatabase()
+        let outbox = server.outbox(database)
+        try await outbox.enqueue(Outbox.sendMessage, Self.photo, in: "!r", file: Data([1]))
+        try await outbox.enqueue(Outbox.sendMessage, ["text": "after"], in: "!r")
+        #expect(server.files.count == 1)
+        await outbox.start()
+        for _ in 0..<500 where await outbox.isSending { try await Task.sleep(for: .milliseconds(10)) }
+        let sent = server.sent.withLock(\.self)
+        #expect(sent.count == 2)
+        #expect(sent[0]["base_content"]?["url"] == "mxc://x/1")
+        #expect(sent[0]["base_content"]?["msgtype"] == "m.image")
+        #expect(sent[1]["text"] == "after")
+        #expect(server.files.isEmpty)
+    }
+
+    @Test func aRefusedFileFailsAndGoesWithItsEntry() async throws {
+        let server = FileServer([.commandError(status: 500, errcode: "M_TOO_LARGE", message: "Too large")])
+        let database = try OutboxDatabase()
+        let outbox = server.outbox(database)
+        let id = try await outbox.enqueue(Outbox.sendMessage, Self.photo, in: "!r", file: Data([1]))
+        await outbox.start()
+        for _ in 0..<500 where await outbox.isSending { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(try await database.entry(id)?.state == .failed)
+        #expect(try await database.entry(id)?.error == "Too large")
+        #expect(server.files.count == 1) // to try again with
+        try await outbox.discard(id)
+        #expect(server.files.isEmpty)
+        #expect(server.sent.withLock(\.self).isEmpty)
+    }
+
+    @Test func onlyOurOwnNamesAreLocalFiles() {
+        let id = UUID().uuidString
+        #expect(LocalFile.name(LocalFile.mxc(id)) == id)
+        #expect(LocalFile.name("mxc://imuks.invalid/..") == nil)
+        #expect(LocalFile.name("mxc://example.org/\(id)") == nil)
     }
 }

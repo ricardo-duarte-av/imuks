@@ -13,11 +13,17 @@ struct RoomView: View {
         let media: Media
         var id: String { media.mxc }
     }
+    private struct ReactionTarget: Identifiable {
+        let message: MessageItem
+        var id: Int64 { message.rowID }
+    }
 
     let account: AccountModel
     @State private var room: RoomModel
     @State private var isAtBottom = true
     @State private var image: ShownImage?
+    @State private var deleting: MessageItem?
+    @State private var reactingTo: ReactionTarget?
     @Environment(\.media) private var media
     @Environment(\.scenePhase) private var phase
 
@@ -35,25 +41,62 @@ struct RoomView: View {
                 insets: geometry.safeAreaInsets,
                 context: TimelineContext(
                     room: room, media: media, isDirect: room.summary?.isDirect ?? false,
-                    openImage: { image = ShownImage(media: $0) }
+                    openImage: { image = ShownImage(media: $0) },
+                    delete: { deleting = $0 },
+                    pickReaction: { reactingTo = ReactionTarget(message: $0) }
                 ),
                 isAtBottom: $isAtBottom
             )
             .ignoresSafeArea()
-            .overlay(alignment: .top) { TopFade(height: geometry.safeAreaInsets.top + 24).ignoresSafeArea() }
+            .overlay(alignment: .top) { EdgeFade(edge: .top, height: geometry.safeAreaInsets.top + 24).ignoresSafeArea() }
+            .overlay(alignment: .bottom) {
+                EdgeFade(edge: .bottom, height: geometry.safeAreaInsets.bottom + 12).ignoresSafeArea()
+            }
         }
         .overlay { placeholder }
         .overlay(alignment: .top) { newMessages }
         .overlay(alignment: .bottomTrailing) { toLatest }
+        .safeAreaInset(edge: .bottom, spacing: 0) { composer }
         .navigationTitle(Text(verbatim: room.summary?.name ?? ""))
         .navigationSubtitle(subtitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarVisibility(.hidden, for: .tabBar)
         .task { await room.run() }
         .onChange(of: isAtBottom && phase == .active, initial: true) { _, isReading in room.isReading = isReading }
-        .onDisappear { room.isReading = false }
+        .onChange(of: phase) { _, phase in if phase == .background { Task { await room.leave() } } }
+        .onDisappear {
+            room.isReading = false
+            Task { await room.leave() }
+        }
+        .modifier(ComposerProblem(composer: room.composer))
+        .confirmationDialog(
+            Text("Delete this message for everyone?", bundle: .module), isPresented: $deleting.isPresent,
+            titleVisibility: .visible, presenting: deleting
+        ) { message in
+            Button(role: .destructive) { room.delete(message) } label: { Text("Delete", bundle: .module) }
+        }
+        .sheet(item: $reactingTo) { target in ReactionPicker { room.toggle($0, on: target.message) } }
         .alert(Text("That message is too far back to show here yet.", bundle: .module), isPresented: $room.isOutOfReach) {}
         .fullScreenCover(item: $image) { ImageViewer(media: $0.media).environment(\.media, media) }
+    }
+
+    @ViewBuilder private var composer: some View {
+        if room.summary?.isReplaced == true {
+            cannotPost(Text("This room has moved to a new one", bundle: .module))
+        } else if !room.canPost {
+            cannotPost(Text("You can't write in this room", bundle: .module))
+        } else {
+            ComposerBar(room: room)
+        }
+    }
+
+    private func cannotPost(_ reason: Text) -> some View {
+        reason.font(.footnote)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .glassEffect(.regular, in: .capsule)
+            .padding(8)
     }
 
     private var subtitle: Text {
@@ -112,7 +155,8 @@ struct RoomView: View {
 }
 
 /// Keeps the title readable over what scrolls under it, as the system does elsewhere.
-private struct TopFade: View {
+private struct EdgeFade: View {
+    let edge: VerticalEdge
     let height: CGFloat
 
     var body: some View {
@@ -121,11 +165,46 @@ private struct TopFade: View {
             .mask {
                 LinearGradient(
                     stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.6), .init(color: .clear, location: 1)],
-                    startPoint: .top, endPoint: .bottom
+                    startPoint: edge == .top ? .top : .bottom, endPoint: edge == .top ? .bottom : .top
                 )
             }
             .frame(height: height)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+    }
+}
+
+extension Binding where Value == MessageItem? {
+    /// For what's shown while there's a value.
+    fileprivate var isPresent: Binding<Bool> {
+        Binding<Bool> { wrappedValue != nil } set: { if !$0 { wrappedValue = nil } }
+    }
+}
+
+private struct ComposerProblem: ViewModifier {
+    @Bindable var composer: ComposerModel
+
+    func body(content: Content) -> some View {
+        content.alert(
+            title, isPresented: Binding { composer.problem != nil } set: { if !$0 { composer.problem = nil } }
+        ) {} message: { message }
+    }
+
+    private var title: Text {
+        switch composer.problem {
+        case .unknownCommand: Text("Not a command imuks knows", bundle: .module)
+        case .badPhoto: Text("Couldn't read the picture", bundle: .module)
+        case .changeRefused: Text("That didn't go through", bundle: .module)
+        case .notKept, nil: Text("Couldn't send", bundle: .module)
+        }
+    }
+
+    private var message: Text {
+        switch composer.problem {
+        case .unknownCommand: Text("To send a message that starts with a slash, type two.", bundle: .module)
+        case .badPhoto: Text("Try another one, or a screenshot of it.", bundle: .module)
+        case .changeRefused: Text("The room didn't accept your reaction or deletion.", bundle: .module)
+        case .notKept, nil: Text("There may be no space left on this device.", bundle: .module)
+        }
     }
 }

@@ -9,6 +9,8 @@ struct TimelineContext {
     /// Only two people here: no need to say who's who.
     let isDirect: Bool
     let openImage: (Media) -> Void
+    let delete: (MessageItem) -> Void
+    let pickReaction: (MessageItem) -> Void
 }
 
 /// The messages, from the bottom up. SwiftUI's own lists can't yet keep still while history is added above,
@@ -32,7 +34,13 @@ struct TimelineList: UIViewControllerRepresentable {
             Task { if self.isAtBottom != isAtBottom { withAnimation { self.isAtBottom = isAtBottom } } }
         }
         controller.context = self.context
-        controller.setInsets(top: insets.top, bottom: insets.bottom)
+        // Along with the keyboard, or the composer growing.
+        let insets = insets
+        if controller.isOnScreen {
+            context.animate { controller.setInsets(top: insets.top, bottom: insets.bottom) }
+        } else {
+            controller.setInsets(top: insets.top, bottom: insets.bottom)
+        }
         controller.show(rows, hasOlder: hasOlder)
         controller.scroll(to: target)
     }
@@ -43,11 +51,13 @@ private final class TimelineTable: UITableView {
     override var safeAreaInsets: UIEdgeInsets { .zero }
 }
 
-final class TimelineController: UIViewController, UITableViewDelegate {
+final class TimelineController: UIViewController, UITableViewDelegate, UIGestureRecognizerDelegate {
     private static let flip = CGAffineTransform(scaleX: 1, y: -1)
 
     var context: TimelineContext
     var onBottomChange: (Bool) -> Void = { _ in }
+
+    var isOnScreen: Bool { viewIfLoaded?.window != nil }
 
     private let table = TimelineTable(frame: .zero, style: .plain)
     private let spinner = UIActivityIndicatorView(style: .medium)
@@ -57,6 +67,8 @@ final class TimelineController: UIViewController, UITableViewDelegate {
     private var heights: [String: CGFloat] = [:]
     private var target: RoomModel.ScrollTarget?
     private var isAtBottom = true
+    private var swiping: (path: IndexPath, message: MessageItem)?
+    private var isFarEnough = false
     private lazy var source = UITableViewDiffableDataSource<Int, String>(tableView: table) { [weak self] table, path, id in
         let cell = table.dequeueReusableCell(withIdentifier: "row", for: path)
         self?.fill(cell, id)
@@ -90,6 +102,9 @@ final class TimelineController: UIViewController, UITableViewDelegate {
         source.defaultRowAnimation = .top
         spinner.frame.size.height = 44
         spinner.startAnimating()
+        let swipe = UIPanGestureRecognizer(target: self, action: #selector(swiped))
+        swipe.delegate = self
+        table.addGestureRecognizer(swipe)
     }
 
     /// The same for what's inside the rows, which gets its own from here.
@@ -154,10 +169,46 @@ final class TimelineController: UIViewController, UITableViewDelegate {
         // Upside down.
         let insets = UIEdgeInsets(top: bottom + 8, left: 0, bottom: top + 8, right: 0)
         guard table.contentInset != insets else { return }
-        let stays = isAtBottom
+        // What's on screen moves up with the keyboard, wherever it's scrolled to.
+        let offset = table.contentOffset.y - (insets.top - table.contentInset.top)
         table.contentInset = insets
         table.verticalScrollIndicatorInsets = insets
-        if stays { table.contentOffset.y = -insets.top }
+        table.contentOffset.y = isAtBottom ? -insets.top : offset
+    }
+
+    // MARK: Swiping to reply
+
+    /// To the left: to the right leads back to the room list.
+    func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+        guard let pan = gesture as? UIPanGestureRecognizer, context.room.canPost else { return false }
+        let velocity = pan.velocity(in: view.superview)
+        guard velocity.x < 0, abs(velocity.x) > abs(velocity.y) * 2,
+            let path = table.indexPathForRow(at: pan.location(in: table)),
+            let message = source.itemIdentifier(for: path).flatMap({ byID[$0] })?.message,
+            message.isAtServer, message.content != .redacted
+        else { return false }
+        swiping = (path, message)
+        return true
+    }
+
+    @objc private func swiped(_ pan: UIPanGestureRecognizer) {
+        guard let (path, message) = swiping else { return }
+        let content = table.cellForRow(at: path)?.contentView
+        let far: CGFloat = 60
+        let pulled = max(0, -pan.translation(in: view.superview).x)
+        switch pan.state {
+        case .changed:
+            let shown = min(pulled, far) + max(0, pulled - far) * 0.2
+            content?.transform = Self.flip.translatedBy(x: -shown, y: 0)
+            if pulled >= far, !isFarEnough { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
+            isFarEnough = pulled >= far
+        case .ended, .cancelled, .failed:
+            if pan.state == .ended, isFarEnough { context.room.reply(to: message) }
+            swiping = nil
+            isFarEnough = false
+            UIView.animate(withDuration: 0.25, delay: 0, options: .allowUserInteraction) { content?.transform = Self.flip }
+        default: break
+        }
     }
 
     // MARK: Scrolling

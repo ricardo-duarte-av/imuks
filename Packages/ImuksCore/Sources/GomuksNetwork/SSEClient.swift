@@ -51,7 +51,7 @@ public struct SSEClient: Sendable {
     /// The raw lines, keepalives included. Ends when the server closes the stream.
     public func open(_ resume: ResumePoint) async throws -> AsyncThrowingStream<[UInt8], any Error> {
         let response = try await client.open(
-            { $0.gomuks("sse", query: resume.query) },
+            "GET", { $0.gomuks("sse", query: resume.query) },
             // Left to itself, URLSession also offers encodings that gomuks would send in a form it can't read.
             headers: ["Accept": "application/jsonl", "Accept-Encoding": Self.encoding]
         )

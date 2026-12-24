@@ -69,13 +69,23 @@ public actor MediaStore {
     /// What the directory holds; nil until it's been looked at.
     private var size: Int?
 
-    init(client: GomuksClient, directory: URL, limit: Int = 300 << 20) {
+    /// Where our own files are until they've been uploaded.
+    private let uploads: URL?
+
+    init(client: GomuksClient, directory: URL, uploads: URL? = nil, limit: Int = 300 << 20) {
+        self.uploads = uploads
         self.client = client
         self.directory = directory
         self.limit = limit
     }
 
     public func data(_ request: MediaRequest) async throws -> Data {
+        if let name = LocalFile.name(request.mxc) {
+            guard let uploads, let data = try? Data(contentsOf: uploads.appendingPathComponent(name)) else {
+                throw MediaError(status: 404)
+            }
+            return data
+        }
         if let task = loading[request] { return try await task.value }
         if let failure = failed[request] {
             if ContinuousClock.now - failure.at < Self.retryAfter { throw failure.error }
@@ -99,6 +109,11 @@ public actor MediaStore {
             failed[request] = (.now, error)
             throw error
         }
+    }
+
+    /// A file we've uploaded: no need to fetch it to show it.
+    func adopt(_ data: Data, as mxc: String) {
+        keep(data, as: directory.appendingPathComponent(MediaRequest(mxc: mxc).fileName))
     }
 
     private func download(_ request: MediaRequest) async throws -> Data {

@@ -1,4 +1,5 @@
 import ImuksData
+import ImuksDatabase
 import ImuksRichText
 
 /// A timeline item with its text already parsed, so that a row costs nothing to put on screen.
@@ -10,6 +11,7 @@ public nonisolated struct TimelineRow: Sendable, Equatable, Identifiable {
     public let replyText: RichText?
 
     public var id: String { item.id }
+    public var message: MessageItem? { if case .message(let message) = item { message } else { nil } }
 
     init(_ item: TimelineItem, reusing old: TimelineRow?) {
         self.item = item
@@ -45,9 +47,10 @@ public nonisolated struct TimelineRow: Sendable, Equatable, Identifiable {
 
     /// Newest first, for a list that starts at the bottom.
     @concurrent nonisolated static func rows(
-        _ snapshot: TimelineSnapshot, me: String?, members: [String: MemberProfile], readUpTo: String?,
+        _ snapshot: TimelineSnapshot, unsent: [OutboxEntry], me: String?, members: [String: MemberProfile], readUpTo: String?,
         reusing old: [TimelineRow]
     ) async -> [TimelineRow] {
+        let snapshot = snapshot.adding(unsent, me: me)
         var options = TimelineOptions()
         options.showsHidden = false
         var items = TimelineItemBuilder(me: me, options: options).build(snapshot, members: members)

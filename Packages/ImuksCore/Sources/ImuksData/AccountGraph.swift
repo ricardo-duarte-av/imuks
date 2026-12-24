@@ -46,9 +46,16 @@ public final class AccountGraph: Sendable {
         self.outboxDatabase = outboxDatabase
         self.connection = connection
         self.timelines = timelines
-        media = MediaStore(client: client, directory: locations.media(for: account.id))
+        let uploads = locations.uploads(for: account.id)
+        let media = MediaStore(client: client, directory: locations.media(for: account.id), uploads: uploads)
+        self.media = media
         stream = StreamController(connection: connection, transport: transport)
-        outbox = Outbox(database: outboxDatabase, transport: exec.once, onAccepted: { await timelines.addLocalEcho($0) })
+        outbox = Outbox(
+            database: outboxDatabase, transport: exec.once, uploads: uploads,
+            upload: { await MediaUploader(client: client).upload($0, as: $1, encrypted: $2) },
+            onUploaded: { await media.adopt($0, as: $1) },
+            onAccepted: { await timelines.accepted($0, answer: $1) }
+        )
         push = NoPush()
         // Timelines are only as current as the stream, so they're told when it comes and goes. Ends with the
         // connection, which nothing here holds on to.

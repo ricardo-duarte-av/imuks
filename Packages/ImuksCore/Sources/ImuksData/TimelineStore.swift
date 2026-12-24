@@ -1,5 +1,6 @@
 import GomuksNetwork
 import GomuksProtocol
+import ImuksDatabase
 
 /// One room's timeline as the UI sees it.
 public struct TimelineSnapshot: Sendable, Equatable {
@@ -15,6 +16,11 @@ public struct TimelineSnapshot: Sendable, Equatable {
     public internal(set) var loadingOlder = false
     /// Shown from memory while its newest page is being fetched (the stream wasn't keeping it current).
     public internal(set) var refreshing = false
+    /// Rowid → the outbox entry an event was sent as in this run of the app: what its row goes by from the
+    /// moment it's written, so that it doesn't leave and come back as it's sent.
+    var keys: [Int64: String] = [:]
+    /// Rowid → the entry an event stands for, for those `adding` made up.
+    var unsent: [Int64: OutboxEntry] = [:]
     /// Goes up with every change, so that comparing two snapshots doesn't compare every event.
     var revision = 0
 
@@ -58,6 +64,10 @@ public actor TimelineStore {
         /// Our own messages gomuks accepted but sync hasn't delivered yet (its local echoes): shown after
         /// the timeline until their row arrives. They survive reloads, as no page has them until then.
         var echoes: [Event] = []
+        /// See `TimelineSnapshot.keys`.
+        var keys: [Int64: String] = [:]
+        /// What the homeserver has deleted for us, until sync says so too.
+        var redacted: Set<String> = []
 
         var hasMoreBefore = true
         var loaded = false
@@ -144,6 +154,9 @@ public actor TimelineStore {
             snapshot.events = rows.sorted { $0.key < $1.key }.compactMap { events[$0.value] } + echoes
             snapshot.eventsByRowID = events
             for echo in echoes { snapshot.eventsByRowID[echo.rowID] = echo }
+            for echo in echoes { snapshot.applyRelation(of: echo) }
+            for eventID in redacted { snapshot.applyRedaction(of: eventID) }
+            snapshot.keys = keys
             snapshot.receiptsByEventID = Dictionary(grouping: receipts.values, by: \.eventID)
             snapshot.hasMoreBefore = hasMoreBefore
             snapshot.loaded = loaded
@@ -241,11 +254,25 @@ public actor TimelineStore {
         }
     }
 
+    /// gomuks accepted what the outbox sent.
+    func accepted(_ entry: OutboxEntry, answer: JSONValue) {
+        if entry.command == Outbox.redactEvent {
+            guard let target = (try? JSONValue(parsing: entry.params))?["event_id"]?.string,
+                let room = rooms[entry.roomID]
+            else { return }
+            room.redacted.insert(target)
+            room.publish()
+        } else if let echo = try? Event(json: answer) {
+            room(echo.roomID).keys[echo.rowID] = entry.localID
+            addLocalEcho(echo)
+        }
+    }
+
     /// gomuks accepted one of our messages: show its local echo until sync delivers the real row.
     public func addLocalEcho(_ event: Event) {
         let room = room(event.roomID)
         // Sync can win the race against the command's own answer.
-        guard !room.rows.values.contains(event.rowID) else { return }
+        guard !room.rows.values.contains(event.rowID) else { return room.publish() }
         room.echoes.removeAll { $0.rowID == event.rowID }
         room.echoes.append(event)
         room.publish()

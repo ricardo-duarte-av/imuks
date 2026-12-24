@@ -39,6 +39,14 @@ struct DemoData {
     func members(_ keys: [JSONValue]) -> JSONValue {
         .array(
             keys.enumerated().compactMap { index, key in
+                // The one room where only a few may write.
+                if key["type"]?.string == "m.room.power_levels", key["room_id"]?.string == "!radio:example.org" {
+                    return [
+                        "rowid": 90_999_999, "room_id": "!radio:example.org", "event_id": "$levels",
+                        "sender": "@jonas:example.org", "type": "m.room.power_levels", "state_key": "",
+                        "content": ["events_default": 50],
+                    ]
+                }
                 guard let userID = key["state_key"]?.string, let roomID = key["room_id"]?.string,
                     let name = Self.names[userID]
                 else { return nil }
@@ -124,6 +132,22 @@ struct DemoData {
 
     static func userID(_ name: String) -> String {
         "@\(name.split(separator: " ")[0].lowercased()):example.org"
+    }
+
+    func event(_ eventID: String, in roomID: String) -> JSONObject? {
+        timelines[roomID]?.first { $0["event_id"]?.string == eventID }
+    }
+
+    /// New in a room: those with a place in its timeline, and those that only changed.
+    static func live(_ roomID: String, _ events: [JSONObject], frame: Int64) -> JSONValue {
+        let rows = events.compactMap { event -> JSONValue? in
+            guard let row = event["timeline_rowid"], row.int64 != 0 else { return nil }
+            return ["timeline_rowid": row, "event_rowid": event["rowid"] ?? 0]
+        }
+        return Self.frame(
+            "sync_complete", frame,
+            ["rooms": [roomID: ["events": .array(events.map(JSONValue.object)), "timeline": .array(rows)]]]
+        )
     }
 
     func stream() -> [JSONValue] {

@@ -1,5 +1,6 @@
 import Foundation
 import GomuksProtocol
+import ImuksDatabase
 
 /// Turns a `TimelineSnapshot` into what the screen shows. Pure: same input, same output.
 ///
@@ -140,6 +141,14 @@ public struct TimelineItemBuilder: Sendable {
         let profile = self.profile(content)
         let isRedacted = event.redactedBy != nil
         let isMine = event.sender == me
+        // An edit on its way says how it's going on the message it changes.
+        let sending = edit.flatMap { $0.eventID.hasPrefix("~") ? $0 : nil } ?? event
+        let entry = context.snapshot.unsent[sending.rowID]
+        let state = entry.map(SendState.init) ?? sending.sendState
+        var unsent: Unsent?
+        if state != .sent {
+            unsent = entry.map { .here($0.localID) } ?? .atGomuks(String(sending.eventID.drop { $0 == "~" }))
+        }
         return MessageItem(
             rowID: event.rowID,
             eventID: event.eventID,
@@ -151,7 +160,9 @@ public struct TimelineItemBuilder: Sendable {
             reply: isRedacted ? nil : reply(content, event, context),
             reactions: reactions(event, context),
             isEdited: edit != nil && !isRedacted,
-            sendState: event.sendState,
+            sendState: state,
+            key: context.snapshot.keys[event.rowID],
+            unsent: unsent,
             editSource: isMine && !isRedacted ? Self.editSource(content, local) : nil,
             thread: event.relationType == "m.thread" ? event.relatesTo.map { preview($0, context) } : nil,
             threadReplies: max(
@@ -251,7 +262,7 @@ public struct TimelineItemBuilder: Sendable {
         let mine = context.myReactions[event.eventID] ?? [:]
         return counts.filter { $0.value > 0 }
             .sorted { ($1.value, $0.key) < ($0.value, $1.key) }
-            .map { Reaction(key: $0.key, count: $0.value, myEventID: mine[$0.key]) }
+            .map { Reaction(key: $0.key, count: $0.value, myEventID: mine[$0.key] ?? event.ownReactions[$0.key]?.last) }
     }
 
     /// Puts each reader once, on the last message (or change) shown that they've read up to: a receipt can
@@ -387,6 +398,16 @@ public struct TimelineItemBuilder: Sendable {
 
 public func localpart(_ userID: String) -> String {
     String(userID.drop { $0 == "@" }.prefix { $0 != ":" })
+}
+
+extension SendState {
+    fileprivate init(_ entry: OutboxEntry) {
+        switch entry.state {
+        case .queued: self = .sending
+        case .failed: self = .failed(entry.error ?? "")
+        case .unknown: self = .unknown
+        }
+    }
 }
 
 extension Event {

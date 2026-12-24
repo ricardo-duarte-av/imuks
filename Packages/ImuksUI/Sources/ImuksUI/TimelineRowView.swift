@@ -133,9 +133,11 @@ private struct MessageView: View {
                     }
                 }
                 bubble
+                    .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .contextMenu { MessageMenu(message: message, context: context) }
                 if !isMine { Spacer(minLength: 44) }
             }
-            if !message.reactions.isEmpty { ReactionsView(reactions: message.reactions).padding(.leading, gutter) }
+            if !message.reactions.isEmpty { ReactionsView(message: message, room: context.room).padding(.leading, gutter) }
             footer.padding(.leading, gutter)
         }
         .padding(.top, message.isFirstInGroup ? 10 : 0)
@@ -197,7 +199,7 @@ private struct MessageView: View {
     }
 
     private var fill: Color {
-        if isMine { return .accentColor }
+        if isMine { return .bubble }
         return message.mentionsMe ? Color.accentColor.opacity(0.22) : Color(.secondarySystemBackground)
     }
 
@@ -228,6 +230,24 @@ private struct MessageView: View {
 
     // MARK: Below
 
+    /// Why it's still here, and what to do about it.
+    private var unsent: some View {
+        Menu {
+            if case .failed(let reason) = message.sendState, !reason.isEmpty {
+                Section { UnsentActions(message: message, room: context.room) } header: { Text(verbatim: reason) }
+            } else {
+                UnsentActions(message: message, room: context.room)
+            }
+        } label: {
+            Label {
+                message.sendState == .unknown ? Text("May not have been sent", bundle: .module) : Text("Not sent", bundle: .module)
+            } icon: { Image(systemName: "exclamationmark.circle.fill") }
+            .foregroundStyle(.red)
+            .contentShape(.rect)
+        }
+        .accessibilityIdentifier("unsent")
+    }
+
     @ViewBuilder private var footer: some View {
         if message.isLastInGroup || message.isEdited || message.sendState != .sent || message.threadReplies > 0
             || !message.readBy.isEmpty
@@ -241,7 +261,7 @@ private struct MessageView: View {
                 if message.isEdited { Text("Edited", bundle: .module) }
                 switch message.sendState {
                 case .sending: Text("Sending…", bundle: .module)
-                case .failed: Text("Not sent", bundle: .module).foregroundStyle(.red)
+                case .failed, .unknown: unsent
                 case .sent:
                     if message.isLastInGroup {
                         Text(Date(timeIntervalSince1970: Double(message.timestamp) / 1000), style: .time)
@@ -296,30 +316,40 @@ private struct ReplyView: View {
 }
 
 private struct ReactionsView: View {
-    let reactions: [Reaction]
+    let message: MessageItem
+    let room: RoomModel
 
     var body: some View {
         FlowLayout(spacing: 4) {
-            ForEach(reactions, id: \.key) { reaction in
-                HStack(spacing: 4) {
-                    if reaction.isImage {
-                        MediaImage(request: MediaRequest(mxc: reaction.key), pixels: 60).frame(width: 18, height: 18)
-                    } else {
-                        Text(verbatim: reaction.key).lineLimit(1)
-                    }
-                    if reaction.count > 1 { Text(reaction.count, format: .number).foregroundStyle(.secondary).monospacedDigit() }
-                }
-                .font(.footnote)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(
-                    reaction.isMine ? AnyShapeStyle(Color.accentColor.opacity(0.22)) : AnyShapeStyle(Color(.secondarySystemBackground)),
-                    in: .capsule
-                )
-                .overlay { if reaction.isMine { Capsule().strokeBorder(.tint, lineWidth: 1) } }
-                .accessibilityElement(children: .combine)
+            ForEach(message.reactions, id: \.key) { reaction in
+                Button { room.toggle(reaction.key, on: message) } label: { capsule(reaction) }
+                    .buttonStyle(.plain)
+                    .disabled(!room.canPost)
+                    .accessibilityAddTraits(reaction.isMine ? .isSelected : [])
+                    .accessibilityHint(Text("Adds or removes yours", bundle: .module))
             }
         }
+    }
+
+    private func capsule(_ reaction: Reaction) -> some View {
+        HStack(spacing: 4) {
+            if reaction.isImage {
+                MediaImage(request: MediaRequest(mxc: reaction.key), pixels: 60).frame(width: 18, height: 18)
+            } else {
+                Text(verbatim: reaction.key).lineLimit(1)
+            }
+            if reaction.count > 1 { Text(reaction.count, format: .number).foregroundStyle(.secondary).monospacedDigit() }
+        }
+        .font(.footnote)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(
+            reaction.isMine ? AnyShapeStyle(Color.accentColor.opacity(0.22)) : AnyShapeStyle(Color(.secondarySystemBackground)),
+            in: .capsule
+        )
+        .overlay { if reaction.isMine { Capsule().strokeBorder(.tint, lineWidth: 1) } }
+        .contentShape(.capsule)
+        .accessibilityElement(children: .combine)
     }
 }
 

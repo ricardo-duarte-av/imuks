@@ -68,9 +68,11 @@ public actor GomuksClient {
         return try await authorized(method, endpoint, headers, body, transport.send) { $0.status }
     }
 
-    public func open(_ endpoint: @Sendable (URL) -> URL, headers: [String: String]) async throws -> LineResponse {
+    public func open(
+        _ method: String, _ endpoint: @Sendable (URL) -> URL, headers: [String: String], body: [UInt8]? = nil
+    ) async throws -> LineResponse {
         let transport = transport
-        return try await authorized("GET", endpoint, headers, nil, transport.open) { $0.status }
+        return try await authorized(method, endpoint, headers, body, transport.open) { $0.status }
     }
 
     private func authorized<Response: Sendable>(
