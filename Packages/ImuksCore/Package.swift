@@ -6,7 +6,7 @@ let package = Package(
     name: "ImuksCore",
     platforms: [.iOS(.v26), .macOS(.v15)],
     products: [
-        .library(name: "ImuksCore", targets: ["GomuksProtocol", "GomuksNetwork", "ImuksDatabase", "ImuksData"]),
+        .library(name: "ImuksCore", targets: ["GomuksProtocol", "GomuksNetwork", "ImuksDatabase", "ImuksRichText", "ImuksData"]),
     ],
     dependencies: [
         .package(url: "https://github.com/groue/GRDB.swift", exact: "7.12.1"),
@@ -15,6 +15,7 @@ let package = Package(
         .target(name: "GomuksProtocol"),
         .target(name: "GomuksNetwork", dependencies: ["GomuksProtocol"]),
         .target(name: "ImuksDatabase", dependencies: [.product(name: "GRDB", package: "GRDB.swift")]),
+        .target(name: "ImuksRichText"),
         .target(name: "ImuksData", dependencies: ["GomuksProtocol", "GomuksNetwork", "ImuksDatabase"]),
         .testTarget(
             name: "GomuksProtocolTests",
@@ -22,6 +23,7 @@ let package = Package(
             resources: [.copy("Fixtures")]
         ),
         .testTarget(name: "GomuksNetworkTests", dependencies: ["GomuksNetwork"]),
+        .testTarget(name: "ImuksRichTextTests", dependencies: ["ImuksRichText"]),
         .testTarget(name: "ImuksDataTests", dependencies: ["ImuksData"]),
     ]
 )
