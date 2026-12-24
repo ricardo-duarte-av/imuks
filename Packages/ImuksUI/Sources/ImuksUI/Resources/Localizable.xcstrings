@@ -1,40 +1,133 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ are typing…": {},
+    "%@ banned %@": {},
+    "%@ changed the room's picture": {},
+    "%@ changed the topic to: %@": {},
+    "%@ changed their picture": {},
+    "%@ changed their profile": {},
+    "%@ created the room": {},
+    "%@ invited %@": {},
+    "%@ is now called %@": {},
+    "%@ is typing…": {},
+    "%@ joined": {},
+    "%@ left": {},
+    "%@ named the room %@": {},
+    "%@ removed %@": {},
+    "%@ removed the room's name": {},
+    "%@ removed the topic": {},
+    "%@ turned on encryption": {},
+    "%@ unbanned %@": {},
+    "%@ via %@": {},
+    "%lld new messages": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld new message"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld new messages"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld replies": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld reply"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld replies"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "@%lld": {},
     "Account": {},
+    "An earlier message": {},
+    "Audio": {},
     "Build %@": {},
+    "Can't be decrypted yet": {},
+    "Can't be shown yet: %@": {},
     "Chats": {},
     "Connected": {},
     "Connecting…": {},
+    "Couldn't load the messages": {},
+    "Couldn't load the picture": {},
     "Couldn't open your accounts": {},
     "DMs": {},
+    "Deleted message": {},
+    "Edited": {},
     "Encrypted message": {},
+    "File": {},
+    "Latest messages": {},
+    "Location": {},
     "Log in": {},
     "Log in again": {},
     "Log in to your gomuks with the username and password of its web page.": {},
     "Messages that haven't been sent yet will be lost.": {},
+    "New messages": {},
     "No chats yet": {},
     "No direct messages yet": {},
+    "No messages yet": {},
     "No spaces yet": {},
+    "Not sent": {},
     "Offline": {},
     "Password": {},
+    "Permissions changed": {},
+    "Photo": {},
+    "Photo, %@": {},
+    "Photos": {},
+    "Pinned messages changed": {},
+    "Reaction %@": {},
+    "Read by %@": {},
     "Room names": {},
     "Search": {},
+    "Sending…": {},
     "Server": {},
     "Server address": {},
+    "Shows the message it answers": {},
     "Sign out": {},
     "Sign out?": {},
     "Spaces": {},
+    "Spoiler": {},
     "Status": {},
     "Sticker": {},
     "Syncing…": {},
     "That isn't a valid server address.": {},
+    "That message is too far back to show here yet.": {},
     "The address must start with https://, or your password could be read on the way.": {},
+    "This room has moved to a new one": {},
+    "Thread": {},
     "Try again": {},
     "Unread": {},
     "Username": {},
+    "Video": {},
+    "Voice message": {},
     "Wrong username or password.": {},
+    "You": {},
     "You: %@": {},
     "Your gomuks no longer accepts the saved password.": {}
   },

@@ -47,6 +47,7 @@ struct HomeView: View {
                 NavigationStack {
                     SearchView(rooms: account.search(query), query: query)
                         .navigationTitle(Text("Search", bundle: .module))
+                        .navigationDestination(for: RoomRoute.self) { RoomView(account: account, id: $0.id) }
                 }
                 .searchable(text: $query, prompt: Text("Room names", bundle: .module))
             } label: {
@@ -62,6 +63,7 @@ struct HomeView: View {
         NavigationStack {
             content()
                 .refreshable { await account.refresh() }
+                .navigationDestination(for: RoomRoute.self) { RoomView(account: account, id: $0.id) }
                 .navigationTitle(title)
                 .navigationSubtitle(StatusText.text(account.status))
                 .toolbar {
@@ -102,7 +104,7 @@ struct RoomsView: View {
     let icon: String
 
     var body: some View {
-        List(rooms) { RoomRow(room: $0) }
+        List(rooms) { RoomLink(room: $0) }
             .listStyle(.plain)
             .overlay {
                 if rooms.isEmpty {
@@ -116,12 +118,21 @@ struct RoomsView: View {
     }
 }
 
+private struct RoomLink: View {
+    let room: RoomSummary
+
+    var body: some View {
+        NavigationLink(value: RoomRoute(id: room.id)) { RoomRow(room: room) }
+            .navigationLinkIndicatorVisibility(.hidden)
+    }
+}
+
 private struct SearchView: View {
     let rooms: [RoomSummary]
     let query: String
 
     var body: some View {
-        List(rooms) { RoomRow(room: $0) }
+        List(rooms) { RoomLink(room: $0) }
             .listStyle(.plain)
             .overlay { if rooms.isEmpty, !query.isEmpty { ContentUnavailableView.search(text: query) } }
     }
@@ -163,7 +174,7 @@ private struct SpaceView: View {
                     ForEach(subspaces) { space in NavigationLink(value: space.id) { SpaceRow(space: space) } }
                 }
             }
-            Section { ForEach(account.rooms.rooms(in: id)) { RoomRow(room: $0) } }
+            Section { ForEach(account.rooms.rooms(in: id)) { RoomLink(room: $0) } }
         }
         .listStyle(.plain)
         .navigationTitle(Text(verbatim: account.rooms.space(id)?.name ?? ""))

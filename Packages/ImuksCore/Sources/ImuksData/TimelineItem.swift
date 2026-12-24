@@ -8,6 +8,8 @@ public enum TimelineItem: Sendable, Equatable, Identifiable {
     case hidden(HiddenItem)
     /// The start of a day.
     case day(Date)
+    /// Where reading stopped when the room was opened: what follows is new.
+    case unread
 
     /// Stable across updates.
     public var id: String {
@@ -16,6 +18,26 @@ public enum TimelineItem: Sendable, Equatable, Identifiable {
         case .stateChange(let item): "e:\(item.rowID)"
         case .hidden(let item): "e:\(item.rowID)"
         case .day(let day): "day:\(Int64(day.timeIntervalSince1970))"
+        case .unread: "unread"
+        }
+    }
+
+    /// nil for what isn't an event.
+    public var eventID: String? {
+        switch self {
+        case .message(let item): item.eventID
+        case .stateChange(let item): item.eventID
+        case .hidden(let item): item.eventID
+        case .day, .unread: nil
+        }
+    }
+
+    public var timestamp: Int64? {
+        switch self {
+        case .message(let item): item.timestamp
+        case .stateChange(let item): item.timestamp
+        case .hidden(let item): item.timestamp
+        case .day, .unread: nil
         }
     }
 }
@@ -269,6 +291,7 @@ public struct TimelineOptions: Sendable, Equatable {
         case .message(let message): showsRedacted || message.content != .redacted
         case .hidden: showsHidden
         case .day: showsDays
+        case .unread: true
         case .stateChange(let item):
             switch item.change {
             case .joined, .left, .invited, .kicked, .banned, .unbanned: showsMembership

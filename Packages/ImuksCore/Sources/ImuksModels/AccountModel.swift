@@ -69,6 +69,8 @@ public final class AccountModel: Identifiable {
         }
     }
 
+    public func room(_ id: String) -> RoomSummary? { rooms.rooms.first { $0.id == id } }
+
     public func signOut() async throws { try await accounts.logout(id) }
 
     /// Rooms whose name matches; all of them for no query.

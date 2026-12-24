@@ -25,6 +25,12 @@ final class ScreenshotTests: XCTestCase {
         app.swipeUp()
         screenshot("\(name)-chats-scrolled")
         app.swipeDown()
+        room("Community Garden", in: app).tap()
+        XCTAssertTrue(message("Count me in for lunch", in: app).waitForExistence(timeout: 10))
+        screenshot("\(name)-room")
+        app.swipeDown()
+        screenshot("\(name)-room-scrolled")
+        app.navigationBars.buttons.firstMatch.tap()
         app.tabBars.buttons["Spaces"].tap()
         let space = room("Neighbourhood", in: app)
         XCTAssertTrue(space.waitForExistence(timeout: 10))
@@ -55,6 +61,59 @@ final class ScreenshotTests: XCTestCase {
         app.secureTextFields["password"].tap()
         app.secureTextFields["password"].typeText("demo\n")
         XCTAssertTrue(room("Community Garden", in: app).waitForExistence(timeout: 10))
+    }
+
+    /// A page of history takes a second to come: what's on screen by then has to stay where it is.
+    func testHistoryLoadsWithoutMovingWhatIsRead() throws {
+        let app = openGarden()
+        let latest = app.buttons["latest"]
+        XCTAssertFalse(latest.exists)
+        for _ in 0..<4 { app.swipeDown(velocity: .fast) }
+        XCTAssertTrue(latest.waitForExistence(timeout: 5))
+        let rows = app.tables.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'e:'"))
+        let middle = app.frame.midY
+        let row = try XCTUnwrap(rows.allElementsBoundByIndex.first { $0.frame.minY < middle && $0.frame.maxY > middle - 80 })
+        let (id, before) = (row.identifier, row.frame)
+        screenshot("history-before")
+        Thread.sleep(forTimeInterval: 2.5)
+        let after = app.tables.descendants(matching: .any)[id].firstMatch.frame
+        screenshot("history-after")
+        XCTAssertEqual(before.minY, after.minY, accuracy: 1)
+        // All the way up, through every page, to the first message there is.
+        let first = message("Morning!", in: app)
+        for _ in 0..<12 { app.swipeDown(velocity: .fast) }
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        latest.tap()
+        XCTAssertTrue(message("Saturday at 10", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(latest.waitForNonExistence(timeout: 5))
+    }
+
+    func testJumpingToWhatIsNewAndLookingAtAPicture() {
+        let app = openGarden()
+        let new = app.buttons["new-messages"]
+        if new.waitForExistence(timeout: 2) { new.tap() }
+        XCTAssertTrue(app.staticTexts["New messages"].firstMatch.waitForExistence(timeout: 5))
+        screenshot("new-messages")
+        let picture = app.buttons["Photo, beds.jpg"].firstMatch
+        for _ in 0..<4 where !picture.isHittable { app.swipeDown() }
+        picture.tap()
+        XCTAssertTrue(app.buttons["Share"].firstMatch.waitForExistence(timeout: 10))
+        screenshot("picture")
+    }
+
+    private func openGarden() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo"]
+        app.launch()
+        let garden = room("Community Garden", in: app)
+        XCTAssertTrue(garden.waitForExistence(timeout: 30))
+        garden.tap()
+        XCTAssertTrue(message("Saturday at 10", in: app).waitForExistence(timeout: 10))
+        return app
+    }
+
+    private func message(_ start: String, in app: XCUIApplication) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
     }
 
     /// A row reads as one element, its name first.

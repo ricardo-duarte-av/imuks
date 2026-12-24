@@ -287,7 +287,7 @@ public struct TimelineItemBuilder: Sendable {
             case .stateChange(var change):
                 change.readBy = readers
                 shown[index].item = .stateChange(change)
-            case .hidden, .day: continue // goes to the one before
+            case .hidden, .day, .unread: continue // goes to the one before
             }
             pending = []
         }
@@ -385,7 +385,7 @@ public struct TimelineItemBuilder: Sendable {
     }
 }
 
-func localpart(_ userID: String) -> String {
+public func localpart(_ userID: String) -> String {
     String(userID.drop { $0 == "@" }.prefix { $0 != ":" })
 }
 

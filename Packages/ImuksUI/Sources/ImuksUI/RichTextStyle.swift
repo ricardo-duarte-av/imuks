@@ -6,20 +6,23 @@ extension AttributedString {
     init(_ text: RichText, onOneLine: Bool = false) {
         self.init()
         for run in text.runs {
-            var part = AttributedString(onOneLine ? run.text.replacing("\n", with: " ") : run.text)
-            let style = run.attributes.style
-            var intent: InlinePresentationIntent = []
-            if style.contains(.bold) { intent.insert(.stronglyEmphasized) }
-            if style.contains(.italic) { intent.insert(.emphasized) }
-            if style.contains(.strikethrough) { intent.insert(.strikethrough) }
-            if style.contains(.code) { intent.insert(.code) }
-            if !intent.isEmpty { part.inlinePresentationIntent = intent }
-            if style.contains(.underline) { part.swiftUI.underlineStyle = .single }
             if run.attributes.spoiler != nil {
                 // The text itself would still be read out.
-                part = AttributedString(String(repeating: "▇", count: min(run.text.count, 12)))
+                append(AttributedString(String(repeating: "▇", count: min(run.text.count, 12))))
+            } else {
+                append(AttributedString(onOneLine ? run.text.replacing("\n", with: " ") : run.text, style: run.attributes.style))
             }
-            append(part)
         }
+    }
+
+    init(_ text: String, style: RichText.Style) {
+        self.init(text)
+        var intent: InlinePresentationIntent = []
+        if style.contains(.bold) { intent.insert(.stronglyEmphasized) }
+        if style.contains(.italic) { intent.insert(.emphasized) }
+        if style.contains(.strikethrough) { intent.insert(.strikethrough) }
+        if style.contains(.code) { intent.insert(.code) }
+        if !intent.isEmpty { inlinePresentationIntent = intent }
+        if style.contains(.underline) { swiftUI.underlineStyle = .single }
     }
 }
