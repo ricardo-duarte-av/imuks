@@ -27,6 +27,10 @@ final class ScreenshotTests: XCTestCase {
         app.swipeDown()
         room("Community Garden", in: app).tap()
         XCTAssertTrue(message("Count me in for lunch", in: app).waitForExistence(timeout: 10))
+        // A line of text, its sender and its time: taller would be a gap.
+        let spade = message("I'll bring the good spade", in: app).frame
+        let next = message("Priya", in: app, after: spade).frame
+        XCTAssertLessThan(next.minY - spade.maxY, spade.height * 4)
         screenshot("\(name)-room")
         app.swipeDown()
         screenshot("\(name)-room-scrolled")
@@ -97,7 +101,7 @@ final class ScreenshotTests: XCTestCase {
         let picture = app.buttons["Photo, beds.jpg"].firstMatch
         for _ in 0..<4 where !picture.isHittable { app.swipeDown() }
         picture.tap()
-        XCTAssertTrue(app.buttons["Share"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["share"].firstMatch.waitForExistence(timeout: 10))
         screenshot("picture")
     }
 
@@ -110,6 +114,11 @@ final class ScreenshotTests: XCTestCase {
         garden.tap()
         XCTAssertTrue(message("Saturday at 10", in: app).waitForExistence(timeout: 10))
         return app
+    }
+
+    private func message(_ start: String, in app: XCUIApplication, after frame: CGRect) -> XCUIElement {
+        let all = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", start))
+        return all.allElementsBoundByIndex.first { $0.frame.minY > frame.maxY } ?? all.firstMatch
     }
 
     private func message(_ start: String, in app: XCUIApplication) -> XCUIElement {

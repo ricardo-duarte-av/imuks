@@ -38,13 +38,18 @@ struct TimelineList: UIViewControllerRepresentable {
     }
 }
 
+/// Without a safe area: rows near the edges of the screen would be made taller by it.
+private final class TimelineTable: UITableView {
+    override var safeAreaInsets: UIEdgeInsets { .zero }
+}
+
 final class TimelineController: UIViewController, UITableViewDelegate {
     private static let flip = CGAffineTransform(scaleX: 1, y: -1)
 
     var context: TimelineContext
     var onBottomChange: (Bool) -> Void = { _ in }
 
-    private let table = UITableView(frame: .zero, style: .plain)
+    private let table = TimelineTable(frame: .zero, style: .plain)
     private let spinner = UIActivityIndicatorView(style: .medium)
     private var rows: [TimelineRow] = []
     private var byID: [String: TimelineRow] = [:]
@@ -77,10 +82,21 @@ final class TimelineController: UIViewController, UITableViewDelegate {
         table.contentInsetAdjustmentBehavior = .never
         table.keyboardDismissMode = .interactive
         table.scrollsToTop = false // its top is the newest message
+        table.insetsContentViewsToSafeArea = false
+        // The system's takes the flipped table's ends for each other, and fades all of it: see `TopFade`.
+        table.topEdgeEffect.isHidden = true
+        table.bottomEdgeEffect.isHidden = true
         table.delegate = self
         source.defaultRowAnimation = .top
         spinner.frame.size.height = 44
         spinner.startAnimating()
+    }
+
+    /// The same for what's inside the rows, which gets its own from here.
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        guard let outer = parent?.view.safeAreaInsets, additionalSafeAreaInsets.top != -outer.top else { return }
+        additionalSafeAreaInsets = UIEdgeInsets(top: -outer.top, left: -outer.left, bottom: -outer.bottom, right: -outer.right)
     }
 
     private func fill(_ cell: UITableViewCell, _ id: String) {
@@ -88,7 +104,7 @@ final class TimelineController: UIViewController, UITableViewDelegate {
         let context = context
         cell.backgroundColor = .clear
         cell.contentConfiguration = UIHostingConfiguration {
-            TimelineRowView(row: row, context: context).environment(\.media, context.media)
+            TimelineRowView(row: row, context: context).environment(\.media, context.media).ignoresSafeArea()
         }
         .margins(.all, 0)
         .minSize(width: 0, height: 0)

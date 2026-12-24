@@ -89,7 +89,8 @@ jobs:
   # Every build that packages gets a pre-release, so that testers need no GitHub account to download it.
   release:
     name: Release
-    needs: ipa
+    needs: [ipa, core-linux, screenshots]
+    if: ${{ !cancelled() && needs.ipa.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -103,8 +104,12 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           BUILD: ${{ github.run_number }}
+          TESTS: ${{ needs.core-linux.result }}/${{ needs.screenshots.result }}
         run: |
           version=$(sed -n 's/.*MARKETING_VERSION: *//p' project.yml)
-          scripts/release-notes.sh "$GITHUB_SHA" > "$RUNNER_TEMP/notes.md"
+          if [ "$TESTS" != success/success ]; then
+            printf '> **Some automated tests failed on this build.** Parts of it may be broken.\n\n' > "$RUNNER_TEMP/notes.md"
+          fi
+          scripts/release-notes.sh "$GITHUB_SHA" >> "$RUNNER_TEMP/notes.md"
           gh release create "build-$BUILD" "imuks-$BUILD.ipa" --prerelease --target "$GITHUB_SHA" \
             --title "imuks $version ($BUILD)" --notes-file "$RUNNER_TEMP/notes.md"

@@ -40,6 +40,7 @@ struct RoomView: View {
                 isAtBottom: $isAtBottom
             )
             .ignoresSafeArea()
+            .overlay(alignment: .top) { TopFade(height: geometry.safeAreaInsets.top + 24).ignoresSafeArea() }
         }
         .overlay { placeholder }
         .overlay(alignment: .top) { newMessages }
@@ -107,5 +108,24 @@ struct RoomView: View {
             .accessibilityIdentifier("latest")
             .transition(.opacity)
         }
+    }
+}
+
+/// Keeps the title readable over what scrolls under it, as the system does elsewhere.
+private struct TopFade: View {
+    let height: CGFloat
+
+    var body: some View {
+        Rectangle()
+            .fill(.regularMaterial)
+            .mask {
+                LinearGradient(
+                    stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.6), .init(color: .clear, location: 1)],
+                    startPoint: .top, endPoint: .bottom
+                )
+            }
+            .frame(height: height)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }

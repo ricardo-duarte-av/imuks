@@ -32,7 +32,7 @@ struct ImageViewer: View {
                 if let image {
                     ToolbarItem(placement: .topBarTrailing) {
                         let shown = Image(uiImage: image)
-                        ShareLink(item: shown, preview: SharePreview(media.name ?? "", image: shown))
+                        ShareLink(item: shown, preview: SharePreview(media.name ?? "", image: shown)).accessibilityIdentifier("share")
                     }
                 }
             }
