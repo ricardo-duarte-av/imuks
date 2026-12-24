@@ -18,6 +18,7 @@ struct ImuksApp: App {
             Group {
                 if let app = launch.app {
                     RootView(app: app, build: launch.build)
+                        .preferredColorScheme(launch.colorScheme)
                 } else if let problem = launch.problem {
                     LaunchProblemView(problem: problem) { Task { await launch.start() } }
                 }
@@ -42,6 +43,14 @@ final class Launch {
         let version = info?["CFBundleShortVersionString"] as? String ?? "?"
         let number = info?["CFBundleVersion"] as? String ?? "?"
         return "\(version) (\(number))"
+    }()
+
+    /// The system's, but for the dark screenshots: UI tests can't switch the simulator reliably.
+    let colorScheme: ColorScheme? = {
+        #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--dark") { return .dark }
+        #endif
+        return nil
     }()
 
     func start() async {

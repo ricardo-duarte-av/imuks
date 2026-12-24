@@ -28,11 +28,12 @@ struct RoomRow: View {
                     if let badge = room.unread.badge { BadgeView(badge: badge) }
                 }
             }
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         }
         .accessibilityElement(children: .combine)
     }
 
-    private var name: some View { Text(verbatim: room.name).font(.headline).lineLimit(1) }
+    private var name: some View { Text(verbatim: room.name).font(.headline).lineLimit(typeSize.isAccessibilitySize ? 2 : 1) }
 
     private var time: some View {
         Text(verbatim: Self.time(Date(timeIntervalSince1970: Double(room.timestamp) / 1000), calendar))

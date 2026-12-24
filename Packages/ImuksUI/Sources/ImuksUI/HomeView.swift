@@ -178,6 +178,7 @@ private struct SpaceRow: View {
         HStack(spacing: 12) {
             AvatarView(id: space.id, name: space.name, mxc: space.avatar, size: 48, isSpace: true)
             Text(verbatim: space.name).font(.headline).lineLimit(2)
+                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             Spacer(minLength: 8)
             if space.unread.mentioning > 0 {
                 BadgeView(badge: .mention(space.unread.notifying))

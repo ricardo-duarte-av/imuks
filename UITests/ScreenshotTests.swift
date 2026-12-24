@@ -5,30 +5,22 @@ import XCTest
 final class ScreenshotTests: XCTestCase {
     override func setUp() async throws { continueAfterFailure = false }
 
-    override func tearDown() async throws { XCUIDevice.shared.appearance = .light }
-
     func testLight() { capture("light") }
 
-    func testDark() { capture("dark", appearance: .dark) }
+    func testDark() { capture("dark", dark: true) }
 
     func testLargeText() { capture("large-text", contentSize: "UICTContentSizeCategoryAccessibilityL") }
 
     private func capture(
         _ name: String,
-        appearance: XCUIDevice.Appearance = .light,
+        dark: Bool = false,
         contentSize: String = "UICTContentSizeCategoryL"
     ) {
         let app = XCUIApplication()
-        app.launchArguments = ["--demo", "-UIPreferredContentSizeCategoryName", contentSize]
+        app.launchArguments = ["--demo", "-UIPreferredContentSizeCategoryName", contentSize] + (dark ? ["--dark"] : [])
         app.launch()
         XCTAssertTrue(room("Community Garden", in: app).waitForExistence(timeout: 30))
-        // Only once the app is running: set before launching, it was silently ignored.
-        XCUIDevice.shared.appearance = appearance
-        let switched = expectation(
-            for: NSPredicate { _, _ in MainActor.assumeIsolated { Self.screenIsDark() } == (appearance == .dark) },
-            evaluatedWith: nil
-        )
-        wait(for: [switched], timeout: 15)
+        XCTAssertEqual(Self.screenIsDark(), dark)
         screenshot("\(name)-chats")
         app.swipeUp()
         screenshot("\(name)-chats-scrolled")
