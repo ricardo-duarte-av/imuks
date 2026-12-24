@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# macOS runners can take a while to come up: don't spend them on a commit that's been superseded.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
 
