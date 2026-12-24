@@ -152,13 +152,15 @@ final class ScreenshotTests: XCTestCase {
     private func assertReadable(_ element: XCUIElement, in app: XCUIApplication, line: UInt = #line) {
         guard let image = element.screenshot().image.cgImage else { return XCTFail("No picture", line: line) }
         var pixels = [UInt8](repeating: 0, count: image.width * image.height)
-        let drawn = pixels.withUnsafeMutableBytes { buffer in
-            CGContext(
+        let isDrawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            let context = CGContext(
                 data: buffer.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8,
                 bytesPerRow: image.width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue
-            )?.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            )
+            context?.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            return context != nil
         }
-        XCTAssertNotNil(drawn, line: line)
+        XCTAssertTrue(isDrawn, line: line)
         XCTAssertGreaterThan(Int(pixels.max() ?? 0) - Int(pixels.min() ?? 0), 150, "Can't be read", line: line)
     }
 
