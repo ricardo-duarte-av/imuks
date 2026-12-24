@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+
+# The jobs don't depend on each other, so one push reports everything that's wrong at once.
+jobs:
+  core-linux:
+    name: Core tests (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: scripts/test-core.sh
+
+  core-macos:
+    name: Core tests (macOS)
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift test --package-path Packages/ImuksCore
+
+  screenshots:
+    name: UI tests and screenshots
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: Show installed Xcodes
+        run: ls -d /Applications/Xcode*.app && xcodebuild -version
+      - run: brew install --quiet xcodegen && xcodegen
+      - name: UI tests
+        run: |
+          set -o pipefail
+          xcodebuild test -project imuks.xcodeproj -scheme imuks \
+            -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.5' \
+            -derivedDataPath build -resultBundlePath build/result.xcresult \
+            CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
+      - name: Extract screenshots
+        if: always()
+        run: |
+          xcrun xcresulttool export attachments --path build/result.xcresult --output-path build/attachments
+          python3 scripts/name-screenshots.py build/attachments build/screenshots
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots
+          path: build/screenshots
+          retention-days: 14
+
+  ipa:
+    name: Unsigned .ipa
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: brew install --quiet xcodegen && xcodegen
+      - name: Build for devices, unsigned
+        run: |
+          set -o pipefail
+          xcodebuild build -project imuks.xcodeproj -scheme imuks -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            | xcbeautify --renderer github-actions
+      - name: Package
+        run: |
+          mkdir -p build/ipa/Payload
+          cp -R build/Build/Products/Release-iphoneos/imuks.app build/ipa/Payload/
+          cd build/ipa && zip -qry ../imuks-${{ github.run_number }}.ipa Payload
+      - uses: actions/upload-artifact@v7
+        with:
+          name: imuks-${{ github.run_number }}-ipa
+          path: build/*.ipa
+          if-no-files-found: error

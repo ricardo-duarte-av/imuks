@@ -18,8 +18,17 @@ The owner's constraints:
 **Verdict:** feasible, and worth a cheap prototype. Writing the code is the smaller problem. The larger one is
 that the owner can't see or feel the result, so the tester sets the pace.
 
-**The scope is the free prototype only (phases 0–2), ending in a go/no-go decision.** What follows it is
-sketched so the cost of a "go" is known. Don't start on it without being asked.
+**Scope, as decided on 2026-12-24:** carry on past the prototype to xmuks parity, without waiting for a go/no-go.
+The checkpoint only decides whether to pay the $99. Push and other paid features wait for that.
+
+| Milestone | Contents |
+|---|---|
+| M0 | Phase 0: the pipeline |
+| M1 | Phase 1: the core, multi-account from the start |
+| M2 | Phase 2: a daily-usable app |
+| M3 | Richer messages: threads, polls, pins, media, voice, stickers, completion |
+| M4 | Account switcher; room and people administration; profiles; search; preferences |
+| M5 | Widgets, translation, appearance, sharing; then calls, with their own plan |
 
 ## Reference repositories
 
@@ -51,8 +60,10 @@ In gomuks, `pkg/gomuks/server.go` lists the HTTP routes and `pkg/hicli/jsoncmd/`
 - **iOS 26 minimum**, so there are no pre-glass fallbacks.
 - **Timeline in `UICollectionView`** with SwiftUI cells. Developers report scroll jumps with `LazyVStack` on
   iOS 26, and different ones in the iOS 27 betas.
-- **SQLite through GRDB as the source of truth**, as Room is in xmuks. Network data goes into the database, and
-  the UI observes the database.
+- **SQLite through GRDB as the source of truth** for rooms, state, account data and the outbox, as Room is in
+  xmuks. Timelines stay in memory, also as in xmuks: saved ones would have holes after a catch-up.
+- **Multi-account core from the first commit.** Each account has a random local ID and its own files, session,
+  stream and outbox. Nothing in the core assumes a single account.
 - **XcodeGen (`project.yml`)**, so nobody needs the Xcode app to edit the project.
 - **This repo must be public.** That is what makes the macOS runners free.
 - **Builds run in CI only**: the owner has no Mac.
@@ -95,19 +106,20 @@ Lessons that already cost time in xmuks:
   emit data mid-stream; one that waits for the end of the frame shows nothing.
 - Real accounts are large. One with about 650 rooms gets 1.9 MB of JSON on a full sync, or 0.38 MB with zstd.
 
-Compression needs a spike: gomuks offers zstd or deflate on `/sse`. Start uncompressed, then check whether
-`URLSession` emits deflate data mid-stream before adding a zstd library.
+Compression needs a spike: gomuks offers zstd or deflate on `/sse`, and its deflate is raw, without the zlib
+header. `URLSession` asks for compression by default, so start by sending `Accept-Encoding: identity`, then check
+whether it emits compressed data mid-stream before adding a zstd library.
 
 ## Phase 2: a prototype worth judging
 
-- Login, with credentials in the Keychain; one account
+- Login, with credentials in the Keychain
 - Chats, DMs and Spaces tabs, with search
 - Timeline: formatted text, images, replies, reactions, edits, receipts, typing
 - Composer: text, reply, edit, react, send a photo
 - Light and dark themes, Dynamic Type, VoiceOver labels, Reduce Transparency
 
-**Left out:** calls, threads, polls, widgets, stickers, multiple accounts, room administration, sharing, Apple
-Watch and push.
+**Left for later milestones:** calls, threads, polls, widgets, stickers, the account switcher, room
+administration and sharing. Push needs the paid account.
 
 **Size:** about 8,000 lines of Swift for phases 1 and 2. CI rounds, fixes and above all tester feedback will
 take far longer than writing it.

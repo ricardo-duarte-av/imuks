@@ -1,0 +1,17 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Build %@" : { },
+    "Chats" : { },
+    "DMs" : { },
+    "New chat" : { },
+    "No direct messages yet" : { },
+    "No spaces yet" : { },
+    "Nothing to search yet" : { },
+    "Sample message, to see text scroll under the bars" : { },
+    "Sample room %lld" : { },
+    "Search" : { },
+    "Spaces" : { }
+  },
+  "version" : "1.0"
+}
