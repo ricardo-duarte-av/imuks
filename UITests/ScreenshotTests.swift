@@ -18,12 +18,17 @@ final class ScreenshotTests: XCTestCase {
         appearance: XCUIDevice.Appearance = .light,
         contentSize: String = "UICTContentSizeCategoryL"
     ) {
-        XCUIDevice.shared.appearance = appearance
         let app = XCUIApplication()
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", contentSize]
         app.launch()
-
         XCTAssertTrue(app.staticTexts["Chats"].firstMatch.waitForExistence(timeout: 30))
+        // Only once the app is running: set before launching, it was silently ignored.
+        XCUIDevice.shared.appearance = appearance
+        let switched = expectation(
+            for: NSPredicate { _, _ in MainActor.assumeIsolated { Self.screenIsDark() } == (appearance == .dark) },
+            evaluatedWith: nil
+        )
+        wait(for: [switched], timeout: 15)
         screenshot("\(name)-chats")
         app.swipeUp()
         screenshot("\(name)-chats-scrolled")
@@ -38,5 +43,19 @@ final class ScreenshotTests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+
+    /// Whether the screen's background is dark, from a pixel at its left edge, where no content goes.
+    private static func screenIsDark() -> Bool {
+        guard let image = XCUIScreen.main.screenshot().image.cgImage,
+            let pixel = image.cropping(to: CGRect(x: 4, y: image.height / 2, width: 1, height: 1))
+        else { return false }
+        var gray: UInt8 = 0
+        let context = CGContext(
+            data: &gray, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 1,
+            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue
+        )
+        context?.draw(pixel, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return gray < 64
     }
 }

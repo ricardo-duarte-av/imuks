@@ -27,14 +27,6 @@ jobs:
       - uses: actions/checkout@v7
       - run: scripts/test-core.sh
 
-  core-macos:
-    name: Core tests (macOS)
-    runs-on: macos-26
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - run: swift test --package-path Packages/ImuksCore
-
   screenshots:
     name: UI tests and screenshots
     runs-on: macos-26
@@ -63,8 +55,9 @@ jobs:
           path: build/screenshots
           retention-days: 14
 
+  # One job for both: macOS runners are scarce, and a job that waits too long for one is cancelled.
   ipa:
-    name: Unsigned .ipa
+    name: Core tests (macOS) and unsigned .ipa
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -77,6 +70,9 @@ jobs:
             -destination 'generic/platform=iOS' -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }} \
             | xcbeautify --renderer github-actions
+      - name: Core tests
+        if: always()
+        run: swift test --package-path Packages/ImuksCore
       - name: Package
         run: |
           mkdir -p build/ipa/Payload
